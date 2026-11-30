@@ -265,9 +265,16 @@ export function createRpcClient(adapter: MessageAdapter): RpcClient {
       const streamId = createId();
       const { signal, target } = this;
       let removeListener!: () => void;
+      let streamController!: ReadableStreamDefaultController;
+
+      function handleAbort() {
+        cleanup();
+        streamController.close();
+      }
 
       function cleanup() {
         removeListener();
+        signal?.removeEventListener("abort", handleAbort);
         adapter.postMessage({
           type: MessageType.RPCTerminateStream,
           streamId,
@@ -276,6 +283,8 @@ export function createRpcClient(adapter: MessageAdapter): RpcClient {
 
       return new ReadableStream({
         start: (controller) => {
+          streamController = controller;
+
           if (signal?.aborted) {
             return controller.close();
           }
@@ -286,6 +295,7 @@ export function createRpcClient(adapter: MessageAdapter): RpcClient {
               message.streamId === streamId
             ) {
               removeListener();
+              signal?.removeEventListener("abort", handleAbort);
               return controller.close();
             }
 
@@ -310,16 +320,7 @@ export function createRpcClient(adapter: MessageAdapter): RpcClient {
             return controller.error(error);
           }
 
-          if (signal) {
-            signal.addEventListener(
-              "abort",
-              () => {
-                cleanup();
-                controller.close();
-              },
-              { once: true }
-            );
-          }
+          signal?.addEventListener("abort", handleAbort, { once: true });
         },
         cancel: cleanup,
       });

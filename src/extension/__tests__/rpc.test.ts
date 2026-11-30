@@ -976,6 +976,54 @@ test("closes stream when abort controller aborts", async () => {
   });
 });
 
+test("removes abort listener when stream is terminated", async () => {
+  const source = createTestSource();
+  const client = createRpcClient(new MessageAdapter(source));
+  const { signal } = new AbortController();
+  const addEventListener = jest.spyOn(signal, "addEventListener");
+  const removeEventListener = jest.spyOn(signal, "removeEventListener");
+
+  const reader = client
+    .withSignal(signal)
+    .stream("testStream", "1")
+    .getReader();
+  const { id } = source.mocks.messages[0] as RPCStreamStartMessage;
+
+  source.simulateDevtoolsMessage({
+    type: MessageType.RPCTerminateStream,
+    streamId: id,
+  });
+
+  await expect(reader.read()).resolves.toEqual({
+    value: undefined,
+    done: true,
+  });
+  expect(removeEventListener).toHaveBeenCalledWith(
+    "abort",
+    addEventListener.mock.calls[0][1]
+  );
+});
+
+test("removes abort listener when stream is cancelled", async () => {
+  const source = createTestSource();
+  const client = createRpcClient(new MessageAdapter(source));
+  const { signal } = new AbortController();
+  const addEventListener = jest.spyOn(signal, "addEventListener");
+  const removeEventListener = jest.spyOn(signal, "removeEventListener");
+
+  const reader = client
+    .withSignal(signal)
+    .stream("testStream", "1")
+    .getReader();
+
+  await reader.cancel();
+
+  expect(removeEventListener).toHaveBeenCalledWith(
+    "abort",
+    addEventListener.mock.calls[0][1]
+  );
+});
+
 test("does not mistakenly handle messages from different rpc streams", async () => {
   const source = createTestSource();
   const client = createRpcClient(new MessageAdapter(source));
