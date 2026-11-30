@@ -1024,6 +1024,43 @@ test("removes abort listener when stream is cancelled", async () => {
   );
 });
 
+test("errors stream with post message errors", async () => {
+  const source = createTestSource();
+  const client = createRpcClient(new MessageAdapter(source));
+
+  const reader = client.stream("testStream", "1").getReader();
+  const { id } = source.mocks.messages[0] as RPCStreamStartMessage;
+
+  source.simulateDevtoolsMessage({
+    type: MessageType.PostMessageError,
+    sourceId: id,
+    error: serializeError(new Error("Could not send")),
+  });
+
+  await expect(reader.read()).rejects.toThrow(new Error("Could not send"));
+  expect(source.mocks.removeListener).toHaveBeenCalled();
+});
+
+test("ignores post message errors for a different rpc stream", async () => {
+  const source = createTestSource();
+  const client = createRpcClient(new MessageAdapter(source));
+
+  const reader = client.stream("testStream", "1").getReader();
+  const { id } = source.mocks.messages[0] as RPCStreamStartMessage;
+
+  source.simulateDevtoolsMessage({
+    type: MessageType.PostMessageError,
+    sourceId: "wrong-id",
+    error: serializeError(new Error("Could not send")),
+  });
+  source.simulateRPCStreamChunk<TestStreamValue>(id, { id: "1", value: true });
+
+  await expect(reader.read()).resolves.toEqual({
+    value: { id: "1", value: true },
+    done: false,
+  });
+});
+
 test("does not mistakenly handle messages from different rpc streams", async () => {
   const source = createTestSource();
   const client = createRpcClient(new MessageAdapter(source));

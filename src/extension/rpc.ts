@@ -291,6 +291,15 @@ export function createRpcClient(adapter: MessageAdapter): RpcClient {
 
           removeListener = adapter.addListener((message) => {
             if (
+              message.type === MessageType.PostMessageError &&
+              message.sourceId === streamId
+            ) {
+              removeListener();
+              signal?.removeEventListener("abort", handleAbort);
+              return controller.error(deserializeError(message.error));
+            }
+
+            if (
               message.type === MessageType.RPCTerminateStream &&
               message.streamId === streamId
             ) {

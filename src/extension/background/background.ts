@@ -1,5 +1,6 @@
 import browser from "webextension-polyfill";
 import { handleErrorCodes } from "./errorcodes";
+import { serializeError } from "../errorSerialization";
 import type { DevtoolsMessage, MessageTarget } from "../messages";
 import {
   createDevtoolsMessage,
@@ -121,7 +122,21 @@ function connectDevtoolsPort(port: browser.Runtime.Port) {
 
     if (target?.type === "client") {
       const connection = tab.clients.get(target.clientId);
-      postMessage(connection?.port, message);
+
+      if (connection) {
+        postMessage(connection.port, message);
+      } else {
+        postMessage(
+          port,
+          createDevtoolsMessage({
+            type: MessageType.PostMessageError,
+            sourceId: message.id,
+            error: serializeError(
+              new Error("Apollo Client is no longer connected")
+            ),
+          })
+        );
+      }
     }
 
     if (target?.type === "aggregate") {
