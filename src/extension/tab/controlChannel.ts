@@ -39,24 +39,23 @@ export function createTabMessagePort(window: Window): MessagePort {
   return port1;
 }
 
-export function connectTabMessagePort(
-  window: Window,
-  connected: (port: MessagePort) => void
-) {
-  function handleMessage(event: MessageEvent) {
-    if (
-      event.isTrusted &&
-      event.source === window &&
-      isConnectMessage(event.data, "connectTab") &&
-      event.ports.length === 1
-    ) {
-      event.stopImmediatePropagation();
-      window.removeEventListener("message", handleMessage, { capture: true });
-      connected(event.ports[0]);
+export function connectTabMessagePort(window: Window) {
+  return new Promise<MessagePort>((resolve) => {
+    function handleMessage(event: MessageEvent) {
+      if (
+        event.isTrusted &&
+        event.source === window &&
+        isConnectMessage(event.data, "connectTab") &&
+        event.ports.length === 1
+      ) {
+        event.stopImmediatePropagation();
+        window.removeEventListener("message", handleMessage, { capture: true });
+        resolve(event.ports[0]);
+      }
     }
-  }
 
-  window.addEventListener("message", handleMessage, { capture: true });
+    window.addEventListener("message", handleMessage, { capture: true });
+  });
 }
 
 export function createClientMessagePort(port: MessagePort, clientId: string) {

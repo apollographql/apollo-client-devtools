@@ -10,7 +10,7 @@ import {
   connectTabMessagePort,
 } from "./controlChannel";
 
-connectTabMessagePort(window, (port) => {
+connectTabMessagePort(window).then((port) => {
   createMessageBridge(
     createPortMessageAdapter(() => browser.runtime.connect({ name: "tab" })),
     createMessagePortMessageAdapter(port)
