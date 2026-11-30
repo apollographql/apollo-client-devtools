@@ -16,7 +16,7 @@ connectTabMessagePort(window).then((port) => {
     createMessagePortMessageAdapter(port)
   );
 
-  connectClientMessagePort(port, (clientPort, clientId) => {
+  connectClientMessagePort(port).subscribe(([clientPort, clientId]) => {
     const portAdapter = createPortMessageAdapter(() =>
       browser.runtime.connect({ name: `client:${clientId}` })
     );

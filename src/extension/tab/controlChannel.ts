@@ -1,3 +1,5 @@
+import { filter, fromEvent, map } from "rxjs";
+
 const SOURCE = "apollo-client-devtools-channel";
 
 interface ConnectClientMessage {
@@ -14,16 +16,17 @@ interface ConnectTabMessage {
 type ConnectMessage = ConnectClientMessage | ConnectTabMessage;
 
 function isConnectMessage<MessageType extends ConnectMessage["type"]>(
-  message: unknown,
+  event: Event,
   type: MessageType
-): message is Extract<ConnectMessage, { type: MessageType }> {
+): event is MessageEvent<Extract<ConnectMessage, { type: MessageType }>> {
   return (
-    message != null &&
-    typeof message === "object" &&
-    "source" in message &&
-    message.source === SOURCE &&
-    "type" in message &&
-    message.type === type
+    "data" in event &&
+    event.data != null &&
+    typeof event.data === "object" &&
+    "source" in event.data &&
+    event.data.source === SOURCE &&
+    "type" in event.data &&
+    event.data.type === type
   );
 }
 
@@ -45,7 +48,7 @@ export function connectTabMessagePort(window: Window) {
       if (
         event.isTrusted &&
         event.source === window &&
-        isConnectMessage(event.data, "connectTab") &&
+        isConnectMessage(event, "connectTab") &&
         event.ports.length === 1
       ) {
         event.stopImmediatePropagation();
@@ -71,16 +74,9 @@ export function createClientMessagePort(port: MessagePort, clientId: string) {
   return port1;
 }
 
-export function connectClientMessagePort(
-  port: MessagePort,
-  connected: (port: MessagePort, clientId: string) => void
-) {
-  port.addEventListener("message", (event: MessageEvent) => {
-    if (
-      isConnectMessage(event.data, "connectClient") &&
-      event.ports.length === 1
-    ) {
-      connected(event.ports[0], event.data.clientId);
-    }
-  });
+export function connectClientMessagePort(port: MessagePort) {
+  return fromEvent(port, "message").pipe(
+    filter((event) => isConnectMessage(event, "connectClient")),
+    map((event) => [event.ports[0], event.data.clientId] as const)
+  );
 }
