@@ -180,13 +180,18 @@ export function createRpcClient(adapter: MessageAdapter): RpcClient {
 
         signal?.addEventListener("abort", handleAbort, { once: true });
 
-        adapter.postMessage({
-          type: MessageType.RPCRequest,
-          target: { type: "aggregate", id },
-          id,
-          name,
-          params,
-        });
+        try {
+          adapter.postMessage({
+            type: MessageType.RPCRequest,
+            target: { type: "aggregate", id },
+            id,
+            name,
+            params,
+          });
+        } catch (error) {
+          cleanup();
+          reject(error);
+        }
       });
     },
     request(name, ...params) {
@@ -242,13 +247,18 @@ export function createRpcClient(adapter: MessageAdapter): RpcClient {
 
         signal?.addEventListener("abort", handleAbort, { once: true });
 
-        adapter.postMessage({
-          type: MessageType.RPCRequest,
-          target,
-          id,
-          name,
-          params,
-        });
+        try {
+          adapter.postMessage({
+            type: MessageType.RPCRequest,
+            target,
+            id,
+            name,
+            params,
+          });
+        } catch (error) {
+          cleanup();
+          reject(error);
+        }
       });
     },
     stream(name, ...params) {
@@ -287,13 +297,18 @@ export function createRpcClient(adapter: MessageAdapter): RpcClient {
             }
           });
 
-          adapter.postMessage({
-            type: MessageType.RPCStartStream,
-            target,
-            id: streamId,
-            name,
-            params,
-          });
+          try {
+            adapter.postMessage({
+              type: MessageType.RPCStartStream,
+              target,
+              id: streamId,
+              name,
+              params,
+            });
+          } catch (error) {
+            removeListener();
+            return controller.error(error);
+          }
 
           if (signal) {
             signal.addEventListener(

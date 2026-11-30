@@ -862,6 +862,57 @@ test("ignores post message errors for a different rpc request", async () => {
   await expect(promise).resolves.toEqual(defaultGetClient("1"));
 });
 
+test("rejects and cleans up when posting the request throws", async () => {
+  const source = createTestSource();
+  const client = createRpcClient(new MessageAdapter(source));
+  const { signal } = new AbortController();
+  const removeEventListener = jest.spyOn(signal, "removeEventListener");
+  source.postMessage.mockImplementation(() => {
+    throw new Error("Could not send");
+  });
+
+  await expect(client.withSignal(signal).request("getClient")).rejects.toThrow(
+    new Error("Could not send")
+  );
+  expect(source.mocks.removeListener).toHaveBeenCalled();
+  expect(removeEventListener).toHaveBeenCalledWith(
+    "abort",
+    expect.any(Function)
+  );
+});
+
+test("rejects and cleans up when posting the aggregate request throws", async () => {
+  const source = createTestSource();
+  const client = createRpcClient(new MessageAdapter(source));
+  const { signal } = new AbortController();
+  const removeEventListener = jest.spyOn(signal, "removeEventListener");
+  source.postMessage.mockImplementation(() => {
+    throw new Error("Could not send");
+  });
+
+  await expect(
+    client.withSignal(signal).aggregate("getClient")
+  ).rejects.toThrow(new Error("Could not send"));
+  expect(source.mocks.removeListener).toHaveBeenCalled();
+  expect(removeEventListener).toHaveBeenCalledWith(
+    "abort",
+    expect.any(Function)
+  );
+});
+
+test("errors stream and removes listener when starting the stream throws", async () => {
+  const source = createTestSource();
+  const client = createRpcClient(new MessageAdapter(source));
+  source.postMessage.mockImplementation(() => {
+    throw new Error("Could not send");
+  });
+
+  const reader = client.stream("testStream", "1").getReader();
+
+  await expect(reader.read()).rejects.toThrow(new Error("Could not send"));
+  expect(source.mocks.removeListener).toHaveBeenCalled();
+});
+
 test("can stream messages from adapter", async () => {
   const source = createTestSource();
   const client = createRpcClient(new MessageAdapter(source));
