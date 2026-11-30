@@ -59,34 +59,29 @@ export function connectTabMessagePort(
   window.addEventListener("message", handleMessage, { capture: true });
 }
 
-export function createClientMessagePort(window: Window, clientId: string) {
+export function createClientMessagePort(port: MessagePort, clientId: string) {
   const { port1, port2 } = new MessageChannel();
-  window.postMessage(
+  port.postMessage(
     {
       source: SOURCE,
       type: "connectClient",
       clientId,
     } satisfies ConnectClientMessage,
-    "*",
     [port2]
   );
   return port1;
 }
 
 export function connectClientMessagePort(
-  window: Window,
+  port: MessagePort,
   connected: (port: MessagePort, clientId: string) => void
 ) {
-  function handleMessage(event: MessageEvent) {
+  port.addEventListener("message", (event: MessageEvent) => {
     if (
-      event.isTrusted &&
-      event.source === window &&
-      isConnectMessage(event.data, "connectClient")
+      isConnectMessage(event.data, "connectClient") &&
+      event.ports.length === 1
     ) {
-      event.stopImmediatePropagation();
       connected(event.ports[0], event.data.clientId);
     }
-  }
-
-  window.addEventListener("message", handleMessage);
+  });
 }

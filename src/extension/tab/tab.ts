@@ -15,14 +15,14 @@ connectTabMessagePort(window, (port) => {
     createPortMessageAdapter(() => browser.runtime.connect({ name: "tab" })),
     createMessagePortMessageAdapter(port)
   );
-});
 
-connectClientMessagePort(window, (port, clientId) => {
-  const portAdapter = createPortMessageAdapter(() =>
-    browser.runtime.connect({ name: `client:${clientId}` })
-  );
-  const messagePortAdapter = createMessagePortMessageAdapter(port);
+  connectClientMessagePort(port, (clientPort, clientId) => {
+    const portAdapter = createPortMessageAdapter(() =>
+      browser.runtime.connect({ name: `client:${clientId}` })
+    );
+    const messagePortAdapter = createMessagePortMessageAdapter(clientPort);
 
-  messagePortAdapter.onDisconnect(() => portAdapter.disconnect());
-  createMessageBridge(portAdapter, messagePortAdapter);
+    messagePortAdapter.onDisconnect(() => portAdapter.disconnect());
+    createMessageBridge(portAdapter, messagePortAdapter);
+  });
 });

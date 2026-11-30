@@ -42,10 +42,10 @@ type Hook = {
 
 const DEVTOOLS_KEY = Symbol.for("apollo.devtools");
 
-const tabPortAdapter = createMessagePortMessageAdapter(
-  createTabMessagePort(window),
-  { jsonSerialize: true }
-);
+const tabPort = createTabMessagePort(window);
+const tabPortAdapter = createMessagePortMessageAdapter(tabPort, {
+  jsonSerialize: true,
+});
 const tabRpcClient = createRpcClient(tabPortAdapter);
 const knownClients = new Set<ApolloClient>();
 
@@ -94,7 +94,7 @@ function connectClient(client: ApolloClient) {
   const handler = createHandler(client);
 
   const adapter = createMessagePortMessageAdapter(
-    createClientMessagePort(window, handler.id),
+    createClientMessagePort(tabPort, handler.id),
     { jsonSerialize: true }
   );
   const actor = createActor(adapter);
