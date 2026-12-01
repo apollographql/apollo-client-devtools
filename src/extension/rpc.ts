@@ -412,13 +412,16 @@ export function createRpcStreamHandler(adapter: MessageAdapter) {
     typeof requestIdleCallback === "function"
       ? requestIdleCallback
       : setTimeout;
+  let scheduled = false;
 
   function processQueue() {
-    if (!messageQueue.length) {
+    if (scheduled || !messageQueue.length) {
       return;
     }
 
+    scheduled = true;
     schedule(() => {
+      scheduled = false;
       const message = messageQueue.shift();
 
       if (message) {

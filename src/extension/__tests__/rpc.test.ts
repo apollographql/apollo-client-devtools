@@ -1342,6 +1342,38 @@ test("runs cleanup only on terminated handler", async () => {
   });
 });
 
+test("schedules one queue flush at a time when pushing many values", async () => {
+  // The requestIdleCallback polyfill schedules with setTimeout
+  const setTimeout = jest.spyOn(globalThis, "setTimeout");
+  const handlerSource = createTestSource();
+  const clientSource = createTestSource();
+  createBridge(clientSource, handlerSource);
+
+  const client = createRpcClient(new MessageAdapter(clientSource));
+  const handleRpcStream = createRpcStreamHandler(
+    new MessageAdapter(handlerSource)
+  );
+
+  handleRpcStream("testStream", ({ push }, id) => {
+    push({ id, value: 1 });
+    push({ id, value: 2 });
+    push({ id, value: 3 });
+  });
+
+  const reader = client.stream("testStream", "1").getReader();
+
+  expect(setTimeout).toHaveBeenCalledTimes(1);
+
+  for (const value of [1, 2, 3]) {
+    await expect(reader.read()).resolves.toEqual({
+      value: { id: "1", value },
+      done: false,
+    });
+  }
+
+  setTimeout.mockRestore();
+});
+
 test("sends pushed values before closing the stream", async () => {
   const handlerSource = createTestSource();
   const clientSource = createTestSource();
