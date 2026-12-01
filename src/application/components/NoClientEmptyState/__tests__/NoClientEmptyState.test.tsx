@@ -12,21 +12,8 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-test("does not show the spinner or tips right away", () => {
+test("shows the spinner right away", () => {
   renderWithApolloClient(<NoClientEmptyState />);
-
-  expect(
-    screen.queryByText("Looking for an Apollo Client instance...")
-  ).not.toBeInTheDocument();
-  expect(
-    screen.queryByText("No Apollo Client found yet")
-  ).not.toBeInTheDocument();
-});
-
-test("shows the spinner after 500ms", () => {
-  renderWithApolloClient(<NoClientEmptyState />);
-
-  act(() => jest.advanceTimersByTime(500));
 
   expect(
     screen.getByText("Looking for an Apollo Client instance...")

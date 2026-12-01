@@ -2,20 +2,11 @@ import { setup } from "xstate";
 
 export const reconnectMachine = setup({
   delays: {
-    // Avoids flashing the spinner when the client reconnects after a reload
-    spinnerDelay: 500,
-    connectTimeout: 9_500,
+    connectTimeout: 10_000,
   },
 }).createMachine({
-  initial: "disconnected",
+  initial: "waiting",
   states: {
-    disconnected: {
-      after: {
-        spinnerDelay: {
-          target: "waiting",
-        },
-      },
-    },
     waiting: {
       after: {
         connectTimeout: {
