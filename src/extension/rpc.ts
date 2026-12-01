@@ -24,6 +24,7 @@ import type {
   MemoryInternalsV4,
 } from "./tab/v4/types";
 import type { CacheWrite } from "./tab/shared/types";
+import { getAbortError } from "./errors";
 
 export type RPCRequest = {
   getClient(): ApolloClientInfo | null;
@@ -539,12 +540,4 @@ export function createRpcStreamHandler(adapter: MessageAdapter) {
 
     return cleanup;
   };
-}
-
-function getAbortError(signal: AbortSignal) {
-  const { reason } = signal;
-
-  return reason instanceof DOMException
-    ? reason
-    : new DOMException(reason, "AbortError");
 }
