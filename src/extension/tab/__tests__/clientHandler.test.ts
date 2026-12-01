@@ -15,7 +15,6 @@ import {
   print,
 } from "graphql";
 import { firstValueFrom, Observable } from "rxjs";
-import type { EmbeddedExplorerResponse } from "@/types";
 import type { ClientHandler } from "../clientHandler";
 import { ClientV3Handler } from "../v3/handler";
 import { ClientV4Handler } from "../v4/handler";
@@ -63,13 +62,12 @@ function createClientV3(dataMasking: boolean) {
 function runIntrospection(handler: ClientHandler<any>) {
   return firstValueFrom(
     handler.executeOperation({
-      clientId: handler.id,
       operation: parse(getIntrospectionQuery()),
       operationName: "IntrospectionQuery",
       variables: undefined,
       fetchPolicy: "no-cache",
-    } as Parameters<ClientHandler<any>["executeOperation"]>[0])
-  ) as Promise<{ response: EmbeddedExplorerResponse }>;
+    })
+  );
 }
 
 describe.each([
@@ -79,7 +77,7 @@ describe.each([
   it.each([[true], [false]])(
     "returns a usable schema when dataMasking is %s",
     async (dataMasking) => {
-      const { response } = await runIntrospection(createHandler(dataMasking));
+      const response = await runIntrospection(createHandler(dataMasking));
 
       expect(response.errors).toBeUndefined();
       expect(response.error).toBeUndefined();

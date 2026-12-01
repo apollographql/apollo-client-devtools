@@ -16,11 +16,6 @@ export interface ExplorerRequest {
   fetchPolicy: FetchPolicy;
 }
 
-export interface ExplorerResponse {
-  operationName: string | undefined;
-  response: EmbeddedExplorerResponse;
-}
-
 export { EmbeddedExplorerResponse };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

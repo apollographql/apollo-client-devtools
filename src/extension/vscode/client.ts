@@ -168,7 +168,7 @@ function registerClient(
       }
 
       const subscription = handler.executeOperation(request).subscribe({
-        next: ({ response }) => push(response),
+        next: push,
         complete: close,
         error: close,
       });
