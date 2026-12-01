@@ -1,5 +1,15 @@
 import type { Observable } from "rxjs";
-import { defer, EMPTY, filter, fromEvent, map, merge, NEVER, tap } from "rxjs";
+import {
+  defer,
+  EMPTY,
+  filter,
+  fromEvent,
+  map,
+  merge,
+  NEVER,
+  takeUntil,
+  tap,
+} from "rxjs";
 import type { ApolloClientDevtoolsMessage, DevtoolsMessage } from "./messages";
 import { isMessageType, MessageType } from "./messages";
 import { getAbortError } from "./errors";
@@ -24,6 +34,11 @@ export function filterMessageType<const TMessageType extends MessageType>(
 
 export function fromAbortSignal(signal: AbortSignal | undefined) {
   return signal ? fromEvent(signal, "abort") : NEVER;
+}
+
+export function takeUntilAborted<T>(signal: AbortSignal | undefined) {
+  return (observable: Observable<T>) =>
+    observable.pipe(takeUntil(fromAbortSignal(signal)));
 }
 
 export function throwOnAbort(signal: AbortSignal) {
