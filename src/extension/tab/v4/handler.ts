@@ -30,7 +30,7 @@ import type { JSONObject, JSONValue } from "@/application/types/json";
 // Observable exports, as we don't want Apollo Client and its dependencies
 // to be loaded into each browser tab, when this hook triggered.
 import type { Observable } from "rxjs";
-import { filter, map } from "rxjs";
+import { filter, map, takeWhile } from "rxjs";
 import { getPrivateAccess } from "@/privateAccess";
 import { pick } from "@/application/utilities/pick";
 import { isPlainObject } from "@/utils/isPlainObject";
@@ -110,6 +110,10 @@ export class ClientV4Handler extends ClientHandler<ApolloClient> {
         (result) =>
           isNetworkRequestSettled(result.networkStatus) ||
           result.dataState !== "empty"
+      ),
+      takeWhile(
+        (result) => !isNetworkRequestSettled(result.networkStatus),
+        true
       ),
       map(
         (result): EmbeddedExplorerResponse => ({
