@@ -6,7 +6,7 @@ import { getAbortError } from "./errors";
 import { deserializeError } from "./errorSerialization";
 import type { MessageAdapter } from "./messageAdapters";
 
-export function ofMessageType<TMessageType extends MessageType>(
+export function filterMessageType<TMessageType extends MessageType>(
   type: TMessageType
 ) {
   return (observable: Observable<ApolloClientDevtoolsMessage>) =>

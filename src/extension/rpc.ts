@@ -44,7 +44,7 @@ import {
 } from "rxjs";
 import { getAbortError } from "./errors";
 import {
-  ofMessageType,
+  filterMessageType,
   sendWith,
   throwOnAbort,
   throwOnPostMessageError,
@@ -159,7 +159,7 @@ export function createRpcClient(adapter: MessageAdapter): RpcClient {
 
       const response$ = adapter.messages$.pipe(
         throwOnPostMessageError(id),
-        ofMessageType(MessageType.AggregateResponse),
+        filterMessageType(MessageType.AggregateResponse),
         filter((message) => message.target.id === id),
         take(1),
         map((message): SafeAny => {
@@ -187,7 +187,7 @@ export function createRpcClient(adapter: MessageAdapter): RpcClient {
 
       const response$ = adapter.messages$.pipe(
         throwOnPostMessageError(id),
-        ofMessageType(MessageType.RPCResponse),
+        filterMessageType(MessageType.RPCResponse),
         filter((message) => message.sourceId === id),
         take(1),
         map(getResult)
