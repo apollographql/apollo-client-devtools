@@ -1342,6 +1342,33 @@ test("runs cleanup only on terminated handler", async () => {
   });
 });
 
+test("sends pushed values before closing the stream", async () => {
+  const handlerSource = createTestSource();
+  const clientSource = createTestSource();
+  createBridge(clientSource, handlerSource);
+
+  const client = createRpcClient(new MessageAdapter(clientSource));
+  const handleRpcStream = createRpcStreamHandler(
+    new MessageAdapter(handlerSource)
+  );
+
+  handleRpcStream("testStream", ({ push, close }, id) => {
+    push({ id, value: true });
+    close();
+  });
+
+  const reader = client.stream("testStream", "1").getReader();
+
+  await expect(reader.read()).resolves.toEqual({
+    value: { id: "1", value: true },
+    done: false,
+  });
+  await expect(reader.read()).resolves.toEqual({
+    value: undefined,
+    done: true,
+  });
+});
+
 test("runs cleanup and closes stream when calling close", async () => {
   const handlerSource = createTestSource();
   const clientSource = createTestSource();

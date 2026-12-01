@@ -406,7 +406,8 @@ export function createRpcStreamHandler(adapter: MessageAdapter) {
 
   // In case messages in the stream get pushed very fast, we want to keep the
   // source app fast so we process the messages async
-  const messageQueue: RPCStreamChunkMessage[] = [];
+  const messageQueue: Array<RPCStreamChunkMessage | RPCTerminateStreamMessage> =
+    [];
   const schedule =
     typeof requestIdleCallback === "function"
       ? requestIdleCallback
@@ -428,7 +429,9 @@ export function createRpcStreamHandler(adapter: MessageAdapter) {
     });
   }
 
-  function postMessage(message: RPCStreamChunkMessage) {
+  function postMessage(
+    message: RPCStreamChunkMessage | RPCTerminateStreamMessage
+  ) {
     messageQueue.push(message);
     processQueue();
   }
@@ -490,7 +493,7 @@ export function createRpcStreamHandler(adapter: MessageAdapter) {
           }
 
           cleanupFnsByStreamId.get(streamId)?.();
-          adapter.postMessage({
+          postMessage({
             type: MessageType.RPCTerminateStream,
             streamId,
           });
