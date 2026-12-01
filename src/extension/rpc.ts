@@ -30,13 +30,10 @@ import type {
 import type { CacheWrite } from "./tab/shared/types";
 import type { Observable, Subscription } from "rxjs";
 import {
-  defer,
-  EMPTY,
   filter,
   firstValueFrom,
   fromEvent,
   map,
-  merge,
   NEVER,
   take,
   takeUntil,
@@ -46,7 +43,7 @@ import {
   timeout,
 } from "rxjs";
 import { getAbortError } from "./errors";
-import { throwOnAbort } from "./operators";
+import { sendWith, throwOnAbort } from "./operators";
 
 export type RPCRequest = {
   getClient(): ApolloClientInfo | null;
@@ -196,21 +193,15 @@ export function createRpcClient(adapter: MessageAdapter): RpcClient {
         })
       );
 
-      // Subscribed after response$ so a synchronous response isn't missed
-      const send$ = defer(() => {
-        adapter.postMessage({
-          type: MessageType.RPCRequest,
-          target: { type: "aggregate", id },
-          id,
-          name,
-          params,
-        });
-
-        return EMPTY;
-      });
-
       return firstValueFrom(
-        merge(response$, send$).pipe(
+        response$.pipe(
+          sendWith(adapter, {
+            type: MessageType.RPCRequest,
+            target: { type: "aggregate", id },
+            id,
+            name,
+            params,
+          }),
           timeout({
             first: this.timeout,
             with: () => throwError(() => new Error(RPC_MESSAGE_TIMEOUT)),
@@ -250,21 +241,15 @@ export function createRpcClient(adapter: MessageAdapter): RpcClient {
         })
       );
 
-      // Subscribed after response$ so a synchronous response isn't missed
-      const send$ = defer(() => {
-        adapter.postMessage({
-          type: MessageType.RPCRequest,
-          target,
-          id,
-          name,
-          params,
-        });
-
-        return EMPTY;
-      });
-
       return firstValueFrom(
-        merge(response$, send$).pipe(
+        response$.pipe(
+          sendWith(adapter, {
+            type: MessageType.RPCRequest,
+            target,
+            id,
+            name,
+            params,
+          }),
           timeout({
             first: this.timeout,
             with: () => throwError(() => new Error(RPC_MESSAGE_TIMEOUT)),
@@ -316,19 +301,6 @@ export function createRpcClient(adapter: MessageAdapter): RpcClient {
         map((message) => message.value as SafeAny)
       );
 
-      // Subscribed after values$ so a synchronous chunk isn't missed
-      const send$ = defer(() => {
-        adapter.postMessage({
-          type: MessageType.RPCStartStream,
-          target,
-          id: streamId,
-          name,
-          params,
-        });
-
-        return EMPTY;
-      });
-
       const abort$ = signal
         ? fromEvent(signal, "abort").pipe(tap(terminate))
         : NEVER;
@@ -339,8 +311,17 @@ export function createRpcClient(adapter: MessageAdapter): RpcClient {
             return controller.close();
           }
 
-          subscription = merge(values$, send$)
-            .pipe(takeUntil(abort$))
+          subscription = values$
+            .pipe(
+              sendWith(adapter, {
+                type: MessageType.RPCStartStream,
+                target,
+                id: streamId,
+                name,
+                params,
+              }),
+              takeUntil(abort$)
+            )
             .subscribe({
               next: (value) => controller.enqueue(value),
               error: (error) => controller.error(error),
