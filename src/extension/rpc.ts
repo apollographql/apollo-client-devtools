@@ -1,5 +1,12 @@
 import type { JSONObject } from "../application/types/json";
-import type { ApolloClientInfo, ErrorCodes, NoInfer, SafeAny } from "@/types";
+import type {
+  ApolloClientInfo,
+  EmbeddedExplorerResponse,
+  ErrorCodes,
+  ExplorerRequest,
+  NoInfer,
+  SafeAny,
+} from "@/types";
 import { createId } from "../utils/createId";
 import { RPC_MESSAGE_TIMEOUT } from "./errorMessages";
 import { deserializeError, serializeError } from "./errorSerialization";
@@ -32,6 +39,7 @@ export type RPCRequest = {
 
 export interface RPCStream {
   cacheWrite(): CacheWrite;
+  executeOperation(request: ExplorerRequest): EmbeddedExplorerResponse;
 }
 
 export interface RpcClient {
