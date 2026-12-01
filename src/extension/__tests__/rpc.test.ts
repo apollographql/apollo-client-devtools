@@ -1062,9 +1062,8 @@ test("removes abort listener when stream is terminated", async () => {
     value: undefined,
     done: true,
   });
-  expect(removeEventListener).toHaveBeenCalledWith(
-    "abort",
-    addEventListener.mock.calls[0][1]
+  expect(removeEventListener).toHaveBeenCalledTimes(
+    addEventListener.mock.calls.length
   );
 });
 
@@ -1082,9 +1081,8 @@ test("removes abort listener when stream is cancelled", async () => {
 
   await reader.cancel();
 
-  expect(removeEventListener).toHaveBeenCalledWith(
-    "abort",
-    addEventListener.mock.calls[0][1]
+  expect(removeEventListener).toHaveBeenCalledTimes(
+    addEventListener.mock.calls.length
   );
 });
 

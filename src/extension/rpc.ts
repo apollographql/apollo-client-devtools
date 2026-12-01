@@ -28,16 +28,20 @@ import type {
   MemoryInternalsV4,
 } from "./tab/v4/types";
 import type { CacheWrite } from "./tab/shared/types";
-import type { Observable } from "rxjs";
+import type { Observable, Subscription } from "rxjs";
 import {
   defer,
   EMPTY,
   filter,
   firstValueFrom,
+  fromEvent,
   map,
   merge,
+  NEVER,
   take,
   takeUntil,
+  takeWhile,
+  tap,
   throwError,
   timeout,
 } from "rxjs";
@@ -272,17 +276,9 @@ export function createRpcClient(adapter: MessageAdapter): RpcClient {
     stream(name, ...params) {
       const streamId = createId();
       const { signal, target } = this;
-      let removeListener!: () => void;
-      let streamController!: ReadableStreamDefaultController;
+      let subscription: Subscription | undefined;
 
-      function handleAbort() {
-        cleanup();
-        streamController.close();
-      }
-
-      function cleanup() {
-        removeListener();
-        signal?.removeEventListener("abort", handleAbort);
+      function terminate() {
         adapter.postMessage({
           type: MessageType.RPCTerminateStream,
           target,
@@ -290,57 +286,71 @@ export function createRpcClient(adapter: MessageAdapter): RpcClient {
         });
       }
 
+      const values$ = adapter.messages$.pipe(
+        filter(
+          (
+            message
+          ): message is Extract<
+            ApolloClientDevtoolsMessage,
+            {
+              type:
+                | MessageType.RPCStreamChunk
+                | MessageType.RPCTerminateStream
+                | MessageType.PostMessageError;
+            }
+          > =>
+            message.type === MessageType.PostMessageError
+              ? message.sourceId === streamId
+              : (message.type === MessageType.RPCStreamChunk ||
+                  message.type === MessageType.RPCTerminateStream) &&
+                message.streamId === streamId
+        ),
+        map((message) => {
+          if (message.type === MessageType.PostMessageError) {
+            throw deserializeError(message.error);
+          }
+
+          return message;
+        }),
+        takeWhile((message) => message.type === MessageType.RPCStreamChunk),
+        map((message) => message.value as SafeAny)
+      );
+
+      // Subscribed after values$ so a synchronous chunk isn't missed
+      const send$ = defer(() => {
+        adapter.postMessage({
+          type: MessageType.RPCStartStream,
+          target,
+          id: streamId,
+          name,
+          params,
+        });
+
+        return EMPTY;
+      });
+
+      const abort$ = signal
+        ? fromEvent(signal, "abort").pipe(tap(terminate))
+        : NEVER;
+
       return new ReadableStream({
         start: (controller) => {
-          streamController = controller;
-
           if (signal?.aborted) {
             return controller.close();
           }
 
-          removeListener = adapter.addListener((message) => {
-            if (
-              message.type === MessageType.PostMessageError &&
-              message.sourceId === streamId
-            ) {
-              removeListener();
-              signal?.removeEventListener("abort", handleAbort);
-              return controller.error(deserializeError(message.error));
-            }
-
-            if (
-              message.type === MessageType.RPCTerminateStream &&
-              message.streamId === streamId
-            ) {
-              removeListener();
-              signal?.removeEventListener("abort", handleAbort);
-              return controller.close();
-            }
-
-            if (
-              message.type === MessageType.RPCStreamChunk &&
-              message.streamId === streamId
-            ) {
-              controller.enqueue(message.value as any);
-            }
-          });
-
-          try {
-            adapter.postMessage({
-              type: MessageType.RPCStartStream,
-              target,
-              id: streamId,
-              name,
-              params,
+          subscription = merge(values$, send$)
+            .pipe(takeUntil(abort$))
+            .subscribe({
+              next: (value) => controller.enqueue(value),
+              error: (error) => controller.error(error),
+              complete: () => controller.close(),
             });
-          } catch (error) {
-            removeListener();
-            return controller.error(error);
-          }
-
-          signal?.addEventListener("abort", handleAbort, { once: true });
         },
-        cancel: cleanup,
+        cancel: () => {
+          subscription?.unsubscribe();
+          terminate();
+        },
       });
     },
   };
