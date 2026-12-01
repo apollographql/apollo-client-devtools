@@ -267,7 +267,9 @@ export function createMessagePortMessageAdapter(
       port.postMessage(message);
     },
     connect() {
-      this.on(MessageType.CloseMessagePort, () => this.disconnect());
+      this.messages$
+        .pipe(filterMessageType(MessageType.CloseMessagePort))
+        .subscribe(() => this.disconnect());
     },
     disconnect() {
       this.postMessage({ type: MessageType.CloseMessagePort });
