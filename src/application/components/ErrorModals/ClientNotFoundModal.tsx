@@ -85,20 +85,6 @@ export function ClientNotFoundModal({
 
           <Disclosure>
             <Disclosure.Button>
-              My Apollo Client instance is created in an iframe
-            </Disclosure.Button>
-            <Disclosure.Panel>
-              Apollo Client Devtools does not currently support clients created
-              in iframes. Please follow{" "}
-              <ExternalLink href="https://github.com/apollographql/apollo-client-devtools/discussions/380">
-                this discussion
-              </ExternalLink>{" "}
-              for updates on this feature.
-            </Disclosure.Panel>
-          </Disclosure>
-
-          <Disclosure>
-            <Disclosure.Button>
               I have set <code>devtools.enabled</code> to <code>true</code>
             </Disclosure.Button>
             <Disclosure.Panel>
