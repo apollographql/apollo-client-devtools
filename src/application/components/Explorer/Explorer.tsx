@@ -233,30 +233,42 @@ export const Explorer = ({
 
   useEffect(() => {
     if (clientId) {
+      const subscriptions = new Map<string, Subscription>();
+
       const onPostMessageReceived = (event: IncomingMessageEvent) => {
+        if (event.data.name === EXPLORER_SUBSCRIPTION_TERMINATION) {
+          subscriptions.get(event.data.operationId)?.unsubscribe();
+          subscriptions.delete(event.data.operationId);
+          return;
+        }
+
         const isQueryOrMutation = event.data.name === EXPLORER_REQUEST;
         const isSubscription =
           event.data.name === EXPLORER_SUBSCRIPTION_REQUEST;
         if ((isQueryOrMutation || isSubscription) && event.data.operation) {
-          const observer = executeOperation({
+          const currentOperationId = event.data.operationId;
+          const subscription = executeOperation({
             clientId,
             operation: event.data.operation,
             operationName: event.data.operationName,
             variables: event.data.variables ?? undefined,
             fetchPolicy: queryCache,
-            isSubscription,
+          }).subscribe({
+            next: (response) => {
+              postMessage({
+                name: isQueryOrMutation
+                  ? EXPLORER_RESPONSE
+                  : EXPLORER_SUBSCRIPTION_RESPONSE,
+                operationId: currentOperationId,
+                response,
+              });
+            },
+            complete: () => subscriptions.delete(currentOperationId),
           });
-          const currentOperationId = event.data.operationId;
 
-          observer.subscribe((response) => {
-            postMessage({
-              name: isQueryOrMutation
-                ? EXPLORER_RESPONSE
-                : EXPLORER_SUBSCRIPTION_RESPONSE,
-              operationId: currentOperationId,
-              response,
-            });
-          });
+          if (!subscription.closed) {
+            subscriptions.set(currentOperationId, subscription);
+          }
         }
       };
       window.addEventListener("message", onPostMessageReceived);
