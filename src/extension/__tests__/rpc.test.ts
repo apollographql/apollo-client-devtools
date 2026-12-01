@@ -144,6 +144,54 @@ test("rejects when async handler rejects", async () => {
   );
 });
 
+test("does not respond when signal aborts before async handler resolves", async () => {
+  const source = createTestSource();
+  const handle = createRpcHandler(new MessageAdapter(source));
+  const controller = new AbortController();
+  let resolve!: (value: ReturnType<typeof defaultGetClient>) => void;
+
+  handle("getClient", () => new Promise((r) => (resolve = r)), {
+    signal: controller.signal,
+  });
+
+  source.simulateDevtoolsMessage({
+    type: MessageType.RPCRequest,
+    id: createId(),
+    name: "getClient",
+    params: [],
+  });
+
+  controller.abort();
+  resolve(defaultGetClient());
+  await wait(0);
+
+  expect(source.postMessage).not.toHaveBeenCalled();
+});
+
+test("does not respond when signal aborts before async handler rejects", async () => {
+  const source = createTestSource();
+  const handle = createRpcHandler(new MessageAdapter(source));
+  const controller = new AbortController();
+  let reject!: (error: Error) => void;
+
+  handle("getClient", () => new Promise((_, r) => (reject = r)), {
+    signal: controller.signal,
+  });
+
+  source.simulateDevtoolsMessage({
+    type: MessageType.RPCRequest,
+    id: createId(),
+    name: "getClient",
+    params: [],
+  });
+
+  controller.abort();
+  reject(new Error("Could not get client"));
+  await wait(0);
+
+  expect(source.postMessage).not.toHaveBeenCalled();
+});
+
 test("maintains error name", async () => {
   const handlerSource = createTestSource();
   const clientSource = createTestSource();

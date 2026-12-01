@@ -366,6 +366,7 @@ export function createRpcHandler(adapter: MessageAdapter) {
         const result = await Promise.resolve(
           handler(...(params as Parameters<RPCRequest[TName]>))
         );
+        if (options.signal?.aborted) return;
 
         adapter.postMessage({
           type: MessageType.RPCResponse,
@@ -374,6 +375,8 @@ export function createRpcHandler(adapter: MessageAdapter) {
           result,
         });
       } catch (e) {
+        if (options.signal?.aborted) return;
+
         adapter.postMessage({
           type: MessageType.RPCResponse,
           target: message.target,
