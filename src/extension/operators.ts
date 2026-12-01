@@ -1,12 +1,9 @@
 import type { Observable } from "rxjs";
-import { defer, EMPTY, filter, fromEvent, map, merge } from "rxjs";
-import type {
-  ApolloClientDevtoolsMessage,
-  DevtoolsMessage,
-  MessageType,
-} from "./messages";
-import { isMessageType } from "./messages";
+import { defer, EMPTY, filter, fromEvent, map, merge, tap } from "rxjs";
+import type { ApolloClientDevtoolsMessage, DevtoolsMessage } from "./messages";
+import { isMessageType, MessageType } from "./messages";
 import { getAbortError } from "./errors";
+import { deserializeError } from "./errorSerialization";
 import type { MessageAdapter } from "./messageAdapters";
 
 export function ofMessageType<TMessageType extends MessageType>(
@@ -33,6 +30,20 @@ export function sendWith<T>(adapter: MessageAdapter, message: DevtoolsMessage) {
       defer(() => {
         adapter.postMessage(message);
         return EMPTY;
+      })
+    );
+}
+
+export function throwOnPostMessageError(id: string) {
+  return (source: Observable<ApolloClientDevtoolsMessage>) =>
+    source.pipe(
+      tap((message) => {
+        if (
+          isMessageType(message, MessageType.PostMessageError) &&
+          message.sourceId === id
+        ) {
+          throw deserializeError(message.error);
+        }
       })
     );
 }
