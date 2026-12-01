@@ -122,38 +122,6 @@ export function ClientNotFoundModal({
 
           <Disclosure>
             <Disclosure.Button>
-              <code>window.__APOLLO_CLIENT__</code> references my client
-              instance
-            </Disclosure.Button>
-            <Disclosure.Panel>
-              <p>
-                Occasionally the Apollo Client instance was set correctly on
-                <code>window</code>, but the Apollo Client Devtools could not
-                find it in time. Apollo Client Devtools checks for the presence
-                of the <code>window.__APOLLO_CLIENT__</code> variable for up to
-                10 seconds before giving up.
-              </p>
-              <p className="mt-4">
-                Apollo Client Devtools exposes a global{" "}
-                <code>window.__APOLLO_DEVTOOLS_GLOBAL_HOOK__</code> variable
-                that you can use to check if the client was discovered. Check
-                your browser console for the{" "}
-                <code>window.__APOLLO_DEVTOOLS_GLOBAL_HOOK__.ApolloClient</code>{" "}
-                variable to see if it references your Apollo Client instance. If
-                this value is <code>undefined</code>, this likely indicates your
-                client was not discovered in time. Click the &quot;Retry&quot;
-                button below to try connecting to your Apollo Client instance
-                again.
-              </p>
-              <p className="mt-4">
-                For best results, ensure your client is created within the first
-                10 seconds of your application loading.
-              </p>
-            </Disclosure.Panel>
-          </Disclosure>
-
-          <Disclosure>
-            <Disclosure.Button>
               I&apos;ve exhausted all other options
             </Disclosure.Button>
             <Disclosure.Panel>
