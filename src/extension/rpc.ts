@@ -143,7 +143,7 @@ export function createRpcClient(adapter: MessageAdapter): RpcClient {
       return { ...this, signal };
     },
     aggregate(name, ...params) {
-      const { target, timeout, signal } = this;
+      const { target, signal } = this;
 
       if (target) {
         return Promise.reject(
@@ -155,72 +155,65 @@ export function createRpcClient(adapter: MessageAdapter): RpcClient {
         return Promise.reject(getAbortError(signal));
       }
 
-      return new Promise<SafeAny>((resolve, reject) => {
-        const id = createId();
+      const id = createId();
 
-        const timeoutId = setTimeout(() => {
-          cleanup();
-          reject(new Error(RPC_MESSAGE_TIMEOUT));
-        }, timeout);
-
-        function handleAbort() {
-          cleanup();
-          reject(getAbortError(signal!));
-        }
-
-        function cleanup() {
-          clearTimeout(timeoutId);
-          removeListener();
-          signal?.removeEventListener("abort", handleAbort);
-        }
-
-        const removeListener = adapter.addListener((rawMessage) => {
-          if (
-            rawMessage.type === MessageType.PostMessageError &&
-            rawMessage.sourceId === id
-          ) {
-            reject(deserializeError(rawMessage.error));
-            return cleanup();
-          }
-
-          if (
-            rawMessage.type !== MessageType.AggregateResponse ||
-            rawMessage.target.id !== id
-          ) {
-            return;
-          }
-
-          const message = rawMessage as AggregateResponse<RPCResponseMessage>;
-
-          const results: unknown[] = [];
-          for (const result of message.results) {
-            if ("error" in result) {
-              reject(deserializeError(result.error));
-              break;
-            } else {
-              results.push(result.result);
+      const response$ = adapter.messages$.pipe(
+        filter(
+          (
+            message
+          ): message is Extract<
+            ApolloClientDevtoolsMessage,
+            {
+              type:
+                | MessageType.AggregateResponse
+                | MessageType.PostMessageError;
             }
+          > =>
+            message.type === MessageType.AggregateResponse
+              ? message.target.id === id
+              : message.type === MessageType.PostMessageError &&
+                message.sourceId === id
+        ),
+        take(1),
+        map((message): SafeAny => {
+          if (message.type === MessageType.PostMessageError) {
+            throw deserializeError(message.error);
           }
 
-          resolve(results);
-          cleanup();
+          const { results } = message as AggregateResponse<RPCResponseMessage>;
+
+          return results.map((result) => {
+            if ("error" in result) {
+              throw deserializeError(result.error);
+            }
+
+            return result.result;
+          });
+        })
+      );
+
+      // Subscribed after response$ so a synchronous response isn't missed
+      const send$ = defer(() => {
+        adapter.postMessage({
+          type: MessageType.RPCRequest,
+          target: { type: "aggregate", id },
+          id,
+          name,
+          params,
         });
 
-        signal?.addEventListener("abort", handleAbort, { once: true });
-
-        try {
-          adapter.postMessage({
-            type: MessageType.RPCRequest,
-            target: { type: "aggregate", id },
-            id,
-            name,
-            params,
-          });
-        } catch (error) {
-          cleanup();
-          reject(error);
-        }
+        return EMPTY;
       });
+
+      return firstValueFrom(
+        merge(response$, send$).pipe(
+          timeout({
+            first: this.timeout,
+            with: () => throwError(() => new Error(RPC_MESSAGE_TIMEOUT)),
+          }),
+          rejectOnAbort(signal)
+        )
+      );
     },
     request(name, ...params) {
       const { target, signal } = this;
