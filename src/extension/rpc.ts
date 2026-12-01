@@ -32,10 +32,8 @@ import {
   filter,
   finalize,
   firstValueFrom,
-  fromEvent,
   map,
   mergeMap,
-  NEVER,
   Observable,
   of,
   take,
@@ -51,6 +49,7 @@ import {
   sendWith,
   throwOnAbort,
   throwOnPostMessageError,
+  fromAbortSignal,
 } from "./operators";
 
 export type RPCRequest = {
@@ -233,10 +232,6 @@ export function createRpcClient(adapter: MessageAdapter): RpcClient {
         map((message) => message.value as SafeAny)
       );
 
-      const abort$ = signal
-        ? fromEvent(signal, "abort").pipe(tap(terminate))
-        : NEVER;
-
       return new ReadableStream({
         start: (controller) => {
           if (signal?.aborted) {
@@ -252,7 +247,7 @@ export function createRpcClient(adapter: MessageAdapter): RpcClient {
                 name,
                 params,
               }),
-              takeUntil(abort$)
+              takeUntil(fromAbortSignal(signal).pipe(tap(terminate)))
             )
             .subscribe({
               next: (value) => controller.enqueue(value),
@@ -287,8 +282,6 @@ export function createRpcHandler(adapter: MessageAdapter) {
 
     listeners.add(name);
 
-    const abort$ = options.signal ? fromEvent(options.signal, "abort") : NEVER;
-
     const subscription = adapter.messages$
       .pipe(
         filterMessageType(MessageType.RPCRequest),
@@ -309,7 +302,7 @@ export function createRpcHandler(adapter: MessageAdapter) {
             )
           )
         ),
-        takeUntil(abort$),
+        takeUntil(fromAbortSignal(options.signal)),
         finalize(() => listeners.delete(name))
       )
       .subscribe((response) => adapter.postMessage(response));
@@ -373,8 +366,6 @@ export function createRpcStreamHandler(adapter: MessageAdapter) {
 
     listeners.add(name);
 
-    const abort$ = options.signal ? fromEvent(options.signal, "abort") : NEVER;
-
     const subscription = adapter.messages$
       .pipe(
         filterMessageType(MessageType.RPCStartStream),
@@ -416,7 +407,7 @@ export function createRpcStreamHandler(adapter: MessageAdapter) {
             takeUntil(stop$)
           );
         }),
-        takeUntil(abort$),
+        takeUntil(fromAbortSignal(options.signal)),
         finalize(() => listeners.delete(name))
       )
       .subscribe(postMessage);

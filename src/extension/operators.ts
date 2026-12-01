@@ -27,7 +27,7 @@ export function fromAbortSignal(signal: AbortSignal | undefined) {
 }
 
 export function throwOnAbort(signal: AbortSignal) {
-  return fromEvent(signal, "abort").pipe(
+  return fromAbortSignal(signal).pipe(
     map(() => {
       throw getAbortError(signal);
     })
