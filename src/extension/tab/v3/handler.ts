@@ -10,7 +10,7 @@ import type {
 // Observable exports, as we don't want Apollo Client and its dependencies
 // to be loaded into each browser tab, when this hook triggered.
 import type ZenObservable from "zen-observable";
-import { catchError, map, Observable, of } from "rxjs";
+import { catchError, map, Observable, of, take } from "rxjs";
 import { type ApolloClient } from "@apollo/client-3";
 import type { FetchPolicy } from "../clientHandler";
 import { ClientHandler } from "../clientHandler";
@@ -73,7 +73,10 @@ export class ClientV3Handler extends ClientHandler<ApolloClient<any>> {
     variables: JSONObject | undefined;
     fetchPolicy: FetchPolicy;
   }): Observable<ExplorerResponse["response"]> {
+    // v3 doesn't expose when a deferred query has received its final chunk, so
+    // @defer only returns the initial chunk.
     return toRxjsObservable(this.client.watchQuery(options)).pipe(
+      take(1),
       map(toExplorerResponse),
       catchError((error: ApolloError) => of(getErrorProperties(error)))
     );
