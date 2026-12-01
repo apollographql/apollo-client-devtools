@@ -11,11 +11,7 @@ import { createId } from "../utils/createId";
 import { RPC_MESSAGE_TIMEOUT } from "./errorMessages";
 import { deserializeError, serializeError } from "./errorSerialization";
 import type { MessageAdapter } from "./messageAdapters";
-import type {
-  AggregateResponse,
-  ApolloClientDevtoolsMessage,
-  MessageTarget,
-} from "./messages";
+import type { AggregateResponse, MessageTarget } from "./messages";
 import { MessageType } from "./messages";
 import type {
   MutationV3Details,
@@ -221,19 +217,11 @@ export function createRpcClient(adapter: MessageAdapter): RpcClient {
 
       const values$ = adapter.messages$.pipe(
         throwOnPostMessageError(streamId),
-        filter(
-          (
-            message
-          ): message is Extract<
-            ApolloClientDevtoolsMessage,
-            {
-              type: MessageType.RPCStreamChunk | MessageType.RPCTerminateStream;
-            }
-          > =>
-            (message.type === MessageType.RPCStreamChunk ||
-              message.type === MessageType.RPCTerminateStream) &&
-            message.streamId === streamId
+        filterMessageType(
+          MessageType.RPCStreamChunk,
+          MessageType.RPCTerminateStream
         ),
+        filter((message) => message.streamId === streamId),
         takeWhile((message) => message.type === MessageType.RPCStreamChunk),
         map((message) => message.value as SafeAny)
       );
