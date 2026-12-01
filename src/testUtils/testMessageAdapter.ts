@@ -9,7 +9,6 @@ export interface TestAdapter extends MessageAdapter {
   mocks: {
     messages: ApolloClientDevtoolsMessage[];
   };
-  addListener: jest.MockedFunction<MessageAdapter["addListener"]>;
   postMessage: jest.MockedFunction<MessageAdapter["postMessage"]>;
   mockClear: () => void;
   handleRpcRequest: <TName extends keyof RPCRequest>(
@@ -70,7 +69,6 @@ export function createTestAdapter(): TestAdapter {
     },
   });
 
-  jest.spyOn(adapter, "addListener");
   jest.spyOn(adapter, "postMessage");
 
   return Object.assign(adapter, {
@@ -80,7 +78,6 @@ export function createTestAdapter(): TestAdapter {
     }) satisfies TestAdapter["handleRpcRequest"],
     mockClear: () => {
       mocks.messages = [];
-      jest.mocked(adapter.addListener).mockClear();
       jest.mocked(adapter.postMessage).mockClear();
       rpcHandlers.clear();
     },
