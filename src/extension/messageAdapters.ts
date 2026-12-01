@@ -321,17 +321,17 @@ export function createMessageBridge(
   adapter1: MessageAdapter,
   adapter2: MessageAdapter
 ) {
-  const removeListener1 = forward(adapter1, adapter2);
-  const removeListener2 = forward(adapter2, adapter1);
+  const subscription1 = forward(adapter1, adapter2);
+  const subscription2 = forward(adapter2, adapter1);
 
   return () => {
-    removeListener1();
-    removeListener2();
+    subscription1.unsubscribe();
+    subscription2.unsubscribe();
   };
 }
 
 function forward(source: MessageAdapter, target: MessageAdapter) {
-  return source.addListener((message) => {
+  return source.messages$.subscribe((message) => {
     try {
       target.postMessage(message);
     } catch (e) {
