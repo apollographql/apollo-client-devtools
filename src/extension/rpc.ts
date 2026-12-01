@@ -171,13 +171,7 @@ export function createRpcClient(adapter: MessageAdapter): RpcClient {
         map((message): SafeAny => {
           const { results } = message as AggregateResponse<RPCResponseMessage>;
 
-          return results.map((result) => {
-            if ("error" in result) {
-              throw deserializeError(result.error);
-            }
-
-            return result.result;
-          });
+          return results.map(getResult);
         })
       );
 
@@ -212,13 +206,7 @@ export function createRpcClient(adapter: MessageAdapter): RpcClient {
         ofMessageType(MessageType.RPCResponse),
         filter((message) => message.sourceId === id),
         take(1),
-        map((message): SafeAny => {
-          if ("error" in message) {
-            throw deserializeError(message.error);
-          }
-
-          return message.result;
-        })
+        map(getResult)
       );
 
       return firstValueFrom(
@@ -498,6 +486,14 @@ export function createRpcStreamHandler(adapter: MessageAdapter) {
 
     return cleanup;
   };
+}
+
+function getResult(response: RPCResponseMessage): SafeAny {
+  if ("error" in response) {
+    throw deserializeError(response.error);
+  }
+
+  return response.result;
 }
 
 function rejectOnAbort<T>(signal: AbortSignal | undefined) {
