@@ -6,11 +6,20 @@ import { getAbortError } from "./errors";
 import { deserializeError } from "./errorSerialization";
 import type { MessageAdapter } from "./messageAdapters";
 
-export function filterMessageType<TMessageType extends MessageType>(
-  type: TMessageType
+export function filterMessageType<const TMessageType extends MessageType>(
+  ...types: TMessageType[]
 ) {
   return (observable: Observable<ApolloClientDevtoolsMessage>) =>
-    observable.pipe(filter((message) => isMessageType(message, type)));
+    observable.pipe(
+      filter(
+        (
+          message
+        ): message is Extract<
+          ApolloClientDevtoolsMessage,
+          { type: TMessageType }
+        > => (types as MessageType[]).includes(message.type)
+      )
+    );
 }
 
 export function throwOnAbort(signal: AbortSignal) {
