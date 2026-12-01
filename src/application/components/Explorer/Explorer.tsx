@@ -7,7 +7,9 @@ import {
   useEffectEvent,
   useCallback,
 } from "react";
-import { Observable, gql } from "@apollo/client";
+import { gql } from "@apollo/client";
+import type { Subscription } from "rxjs";
+import { defer, finalize, from } from "rxjs";
 import { useReactiveVar } from "@apollo/client/react";
 import type { IntrospectionQuery } from "graphql";
 import { getIntrospectionQuery } from "graphql/utilities";
@@ -36,10 +38,8 @@ import {
 } from "./postMessageAuthHelpers";
 import { GraphRefModal } from "./GraphRefModal";
 import { Button } from "../Button";
-import { getPanelActor } from "../../../extension/devtools/panelActor";
+import { getRpcClient } from "../../../extension/devtools/panelRpcClient";
 import type { JSONObject } from "../../types/json";
-
-const panelWindow = getPanelActor();
 
 export enum FetchPolicy {
   NoCache = "no-cache",
@@ -51,64 +51,28 @@ function executeOperation({
   operationName,
   variables,
   fetchPolicy,
-  isSubscription,
   clientId,
 }: {
   operation: string;
   operationName?: string;
   variables?: JSONObject;
   fetchPolicy: FetchPolicy;
-  isSubscription?: boolean;
   clientId: string;
 }) {
-  return new Observable<ExplorerResponse>((observer) => {
-    panelWindow.send(
-      {
-        type: "explorerRequest",
-        payload: {
-          clientId,
-          operation: gql(operation),
-          operationName,
-          variables,
-          fetchPolicy,
-        },
-      },
-      { type: "client", clientId }
-    );
+  return defer(() => {
+    const controller = new AbortController();
 
-    const removeListener = panelWindow.on("explorerResponse", (message) => {
-      const { payload } = message;
+    const stream: AsyncIterable<ExplorerResponse> = getRpcClient()
+      .withClientId(clientId)
+      .withSignal(controller.signal)
+      .stream("executeOperation", {
+        operation: gql(operation),
+        operationName,
+        variables,
+        fetchPolicy,
+      });
 
-      if (payload.operationName !== operationName) {
-        return;
-      }
-
-      observer.next(payload.response);
-
-      if (isSubscription) {
-        const checkForSubscriptionTermination = (event: MessageEvent) => {
-          if (event.data.name.startsWith(EXPLORER_SUBSCRIPTION_TERMINATION)) {
-            panelWindow.send(
-              { type: "explorerSubscriptionTermination" },
-              { type: "client", clientId }
-            );
-            observer.complete();
-            window.removeEventListener(
-              "message",
-              checkForSubscriptionTermination
-            );
-            removeListener();
-          }
-        };
-
-        window.addEventListener("message", checkForSubscriptionTermination);
-      } else {
-        observer.complete();
-        // Queries and Mutation can be closed after a single response comes back,
-        // but we need to listen until we are told to stop for Subscriptions
-        removeListener();
-      }
-    });
+    return from(stream).pipe(finalize(() => controller.abort()));
   });
 }
 
@@ -220,7 +184,6 @@ export const Explorer = ({
       operation: getIntrospectionQuery(),
       operationName: "IntrospectionQuery",
       variables: undefined,
-      isSubscription: false,
       fetchPolicy: FetchPolicy.NoCache,
     });
 
@@ -298,7 +261,10 @@ export const Explorer = ({
       };
       window.addEventListener("message", onPostMessageReceived);
 
-      return () => window.removeEventListener("message", onPostMessageReceived);
+      return () => {
+        window.removeEventListener("message", onPostMessageReceived);
+        subscriptions.forEach((subscription) => subscription.unsubscribe());
+      };
     }
   }, [clientId, queryCache, postMessage]);
 
