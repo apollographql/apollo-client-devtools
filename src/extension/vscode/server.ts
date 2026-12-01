@@ -4,6 +4,7 @@ import { MessageAdapter } from "../messageAdapters";
 import type { RPCRequest, RPCRequestMessage, RPCResponseMessage } from "../rpc";
 import { createRpcClient, createRpcHandler } from "../rpc";
 import { MessageType } from "../messages";
+import type { ApolloClientDevtoolsMessage, DevtoolsMessage } from "../messages";
 import { serializeError } from "../errorSerialization";
 import { createActor } from "../actor";
 import { filterMessageType } from "../operators";
@@ -30,7 +31,13 @@ export function runServer(
     }
   >();
 
-  const messageAdapter = adapter as MessageAdapter;
+  // The adapter from vscode-graphql isn't a MessageAdapter instance
+  const messageAdapter = adapter as {
+    addListener: (
+      listener: (message: ApolloClientDevtoolsMessage) => void
+    ) => () => void;
+    postMessage: (message: DevtoolsMessage) => void;
+  };
 
   messageAdapter.addListener((message) => {
     const { target } = message;
