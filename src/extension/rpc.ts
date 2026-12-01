@@ -26,11 +26,16 @@ import type {
 import type { CacheWrite } from "./tab/shared/types";
 import type { Observable, Subscription } from "rxjs";
 import {
+  catchError,
+  defer,
   filter,
+  finalize,
   firstValueFrom,
   fromEvent,
   map,
+  mergeMap,
   NEVER,
+  of,
   take,
   takeUntil,
   takeWhile,
@@ -280,47 +285,34 @@ export function createRpcHandler(adapter: MessageAdapter) {
 
     listeners.add(name);
 
-    const unsubscribe = adapter.on(MessageType.RPCRequest, async (message) => {
-      if (message.name !== name) {
-        return;
-      }
+    const abort$ = options.signal ? fromEvent(options.signal, "abort") : NEVER;
 
-      const { id, params } = message;
+    const subscription = adapter.messages$
+      .pipe(
+        filterMessageType(MessageType.RPCRequest),
+        filter((message) => message.name === name),
+        mergeMap((message) =>
+          defer(async () =>
+            handler(...(message.params as Parameters<RPCRequest[TName]>))
+          ).pipe(
+            map((result) => ({ result })),
+            catchError((error) => of({ error: serializeError(error) })),
+            map(
+              (response): RPCResponseMessage => ({
+                type: MessageType.RPCResponse,
+                target: message.target,
+                sourceId: message.id,
+                ...response,
+              })
+            )
+          )
+        ),
+        takeUntil(abort$),
+        finalize(() => listeners.delete(name))
+      )
+      .subscribe((response) => adapter.postMessage(response));
 
-      try {
-        const result = await Promise.resolve(
-          handler(...(params as Parameters<RPCRequest[TName]>))
-        );
-        if (options.signal?.aborted) return;
-
-        adapter.postMessage({
-          type: MessageType.RPCResponse,
-          target: message.target,
-          sourceId: id,
-          result,
-        });
-      } catch (e) {
-        if (options.signal?.aborted) return;
-
-        adapter.postMessage({
-          type: MessageType.RPCResponse,
-          target: message.target,
-          sourceId: id,
-          error: serializeError(e),
-        });
-      }
-    });
-
-    const cleanup = () => {
-      listeners.delete(name);
-      unsubscribe();
-      unsubscribeDisconnect();
-    };
-
-    options.signal?.addEventListener("abort", cleanup, { once: true });
-    const unsubscribeDisconnect = adapter.onDisconnect(cleanup);
-
-    return cleanup;
+    return () => subscription.unsubscribe();
   };
 }
 
