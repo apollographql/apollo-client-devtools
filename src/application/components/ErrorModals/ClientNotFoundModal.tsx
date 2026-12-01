@@ -35,8 +35,7 @@ export function ClientNotFoundModal({
         </Modal.Description>
         <Modal.Description>
           If you&apos;ve already set the <ConnectToDevToolsOptionLink />, please
-          try one of the following suggestions or click the <code>Retry</code>{" "}
-          button to look for the client again.
+          try one of the following suggestions.
         </Modal.Description>
         <Modal.Description>
           Please <GitHubIssueLink>create an issue</GitHubIssueLink> if you have
