@@ -87,6 +87,7 @@ export interface RPCStreamStartMessage<Params extends any[] = unknown[]> {
 
 export interface RPCTerminateStreamMessage {
   type: MessageType.RPCTerminateStream;
+  target?: MessageTarget;
   streamId: string;
 }
 
@@ -277,6 +278,7 @@ export function createRpcClient(adapter: MessageAdapter): RpcClient {
         signal?.removeEventListener("abort", handleAbort);
         adapter.postMessage({
           type: MessageType.RPCTerminateStream,
+          target,
           streamId,
         });
       }

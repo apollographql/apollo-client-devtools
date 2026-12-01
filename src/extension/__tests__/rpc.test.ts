@@ -323,6 +323,22 @@ test("sends client target when starting a stream with withClientId", () => {
   });
 });
 
+test("sends client target when terminating a stream with withClientId", async () => {
+  const source = createTestSource();
+  const client = createRpcClient(new MessageAdapter(source));
+
+  const stream = client.withClientId("1").stream("testStream", "1");
+  const { id } = source.mocks.messages[0] as RPCStreamStartMessage;
+
+  await stream.cancel();
+
+  expect(source.mocks.messages[1]).toMatchObject({
+    type: MessageType.RPCTerminateStream,
+    streamId: id,
+    target: { type: "client", clientId: "1" },
+  });
+});
+
 test("sends aggregate requests with an aggregate target", () => {
   const source = createTestSource();
   const client = createRpcClient(new MessageAdapter(source));
