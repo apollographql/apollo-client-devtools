@@ -43,7 +43,12 @@ import {
   timeout,
 } from "rxjs";
 import { getAbortError } from "./errors";
-import { sendWith, throwOnAbort } from "./operators";
+import {
+  ofMessageType,
+  sendWith,
+  throwOnAbort,
+  throwOnPostMessageError,
+} from "./operators";
 
 export type RPCRequest = {
   getClient(): ApolloClientInfo | null;
@@ -159,28 +164,11 @@ export function createRpcClient(adapter: MessageAdapter): RpcClient {
       const id = createId();
 
       const response$ = adapter.messages$.pipe(
-        filter(
-          (
-            message
-          ): message is Extract<
-            ApolloClientDevtoolsMessage,
-            {
-              type:
-                | MessageType.AggregateResponse
-                | MessageType.PostMessageError;
-            }
-          > =>
-            message.type === MessageType.AggregateResponse
-              ? message.target.id === id
-              : message.type === MessageType.PostMessageError &&
-                message.sourceId === id
-        ),
+        throwOnPostMessageError(id),
+        ofMessageType(MessageType.AggregateResponse),
+        filter((message) => message.target.id === id),
         take(1),
         map((message): SafeAny => {
-          if (message.type === MessageType.PostMessageError) {
-            throw deserializeError(message.error);
-          }
-
           const { results } = message as AggregateResponse<RPCResponseMessage>;
 
           return results.map((result) => {
@@ -220,17 +208,9 @@ export function createRpcClient(adapter: MessageAdapter): RpcClient {
       const id = createId();
 
       const response$ = adapter.messages$.pipe(
-        filter(
-          (
-            message
-          ): message is Extract<
-            ApolloClientDevtoolsMessage,
-            { type: MessageType.RPCResponse | MessageType.PostMessageError }
-          > =>
-            (message.type === MessageType.RPCResponse ||
-              message.type === MessageType.PostMessageError) &&
-            message.sourceId === id
-        ),
+        throwOnPostMessageError(id),
+        ofMessageType(MessageType.RPCResponse),
+        filter((message) => message.sourceId === id),
         take(1),
         map((message): SafeAny => {
           if ("error" in message) {
@@ -272,31 +252,20 @@ export function createRpcClient(adapter: MessageAdapter): RpcClient {
       }
 
       const values$ = adapter.messages$.pipe(
+        throwOnPostMessageError(streamId),
         filter(
           (
             message
           ): message is Extract<
             ApolloClientDevtoolsMessage,
             {
-              type:
-                | MessageType.RPCStreamChunk
-                | MessageType.RPCTerminateStream
-                | MessageType.PostMessageError;
+              type: MessageType.RPCStreamChunk | MessageType.RPCTerminateStream;
             }
           > =>
-            message.type === MessageType.PostMessageError
-              ? message.sourceId === streamId
-              : (message.type === MessageType.RPCStreamChunk ||
-                  message.type === MessageType.RPCTerminateStream) &&
-                message.streamId === streamId
+            (message.type === MessageType.RPCStreamChunk ||
+              message.type === MessageType.RPCTerminateStream) &&
+            message.streamId === streamId
         ),
-        map((message) => {
-          if (message.type === MessageType.PostMessageError) {
-            throw deserializeError(message.error);
-          }
-
-          return message;
-        }),
         takeWhile((message) => message.type === MessageType.RPCStreamChunk),
         map((message) => message.value as SafeAny)
       );
