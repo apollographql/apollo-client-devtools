@@ -14,7 +14,7 @@ export function useDevtoolsMessage<Type extends MessageType>(
   useEffect(() => {
     const subscription = panelMessageAdapter.messages$
       .pipe(filterMessageType(type))
-      .subscribe((message: unknown) => {
+      .subscribe((message) => {
         stableCallback(message);
       });
 
