@@ -50,6 +50,7 @@ import {
   throwOnAbort,
   throwOnPostMessageError,
   fromAbortSignal,
+  takeUntilAborted,
 } from "./operators";
 
 export type RPCRequest = {
@@ -302,7 +303,7 @@ export function createRpcHandler(adapter: MessageAdapter) {
             )
           )
         ),
-        takeUntil(fromAbortSignal(options.signal)),
+        takeUntilAborted(options.signal),
         finalize(() => listeners.delete(name))
       )
       .subscribe((response) => adapter.postMessage(response));
@@ -407,7 +408,7 @@ export function createRpcStreamHandler(adapter: MessageAdapter) {
             takeUntil(stop$)
           );
         }),
-        takeUntil(fromAbortSignal(options.signal)),
+        takeUntilAborted(options.signal),
         finalize(() => listeners.delete(name))
       )
       .subscribe(postMessage);

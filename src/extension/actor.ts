@@ -3,8 +3,7 @@ import { MessageType } from "./messages";
 import type { MessageAdapter } from "./messageAdapters";
 import type { ApolloClientInfo } from "../types";
 import type { DevToolsMachineEvents } from "../application/machines/devtoolsMachine";
-import { takeUntil } from "rxjs";
-import { filterMessageType, fromAbortSignal } from "./operators";
+import { filterMessageType, takeUntilAborted } from "./operators";
 
 export type ActorMessage =
   | { type: "registerClient"; payload: ApolloClientInfo }
@@ -48,7 +47,7 @@ export function createActor(adapter: MessageAdapter): Actor {
     const subscription = adapter.messages$
       .pipe(
         filterMessageType(MessageType.Actor),
-        takeUntil(fromAbortSignal(options.signal))
+        takeUntilAborted(options.signal)
       )
       .subscribe(({ message }) => {
         if (message.type === name) {
