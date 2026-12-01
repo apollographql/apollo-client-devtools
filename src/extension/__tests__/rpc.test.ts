@@ -1265,6 +1265,39 @@ test("can start a new stream after a previous stream terminates", async () => {
   });
 });
 
+test("closes the stream and keeps handling new streams when the handler throws", async () => {
+  const handlerSource = createTestSource();
+  const clientSource = createTestSource();
+  createBridge(clientSource, handlerSource);
+
+  const client = createRpcClient(new MessageAdapter(clientSource));
+  const handleRpcStream = createRpcStreamHandler(
+    new MessageAdapter(handlerSource)
+  );
+
+  handleRpcStream("testStream", ({ push }, id) => {
+    if (id === "1") {
+      throw new Error("Oops");
+    }
+
+    push({ id, value: true });
+  });
+
+  const reader1 = client.stream("testStream", "1").getReader();
+
+  await expect(reader1.read()).resolves.toEqual({
+    value: undefined,
+    done: true,
+  });
+
+  const reader2 = client.stream("testStream", "2").getReader();
+
+  await expect(reader2.read()).resolves.toEqual({
+    value: { id: "2", value: true },
+    done: false,
+  });
+});
+
 test("cleanup function is called when the stream terminates", async () => {
   const handlerSource = createTestSource();
   const clientSource = createTestSource();

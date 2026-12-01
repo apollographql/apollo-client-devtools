@@ -28,6 +28,7 @@ import type { Subscription } from "rxjs";
 import {
   catchError,
   defer,
+  EMPTY,
   endWith,
   filter,
   finalize,
@@ -401,6 +402,7 @@ export function createRpcStreamHandler(adapter: MessageAdapter) {
                 value,
               })
             ),
+            catchError(() => EMPTY),
             endWith<RPCStreamChunkMessage | RPCTerminateStreamMessage>({
               type: MessageType.RPCTerminateStream,
               streamId,
