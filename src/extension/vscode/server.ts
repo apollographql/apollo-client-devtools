@@ -157,5 +157,8 @@ function createSocketMessageAdapter(ws: WebSocket): MessageAdapter {
     postMessage(message) {
       ws.send(JSON.stringify(message));
     },
+    disconnect() {
+      ws.close();
+    },
   });
 }
