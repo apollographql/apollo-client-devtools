@@ -63,14 +63,14 @@ export interface RpcClient {
   ) => ReadableStream<ReturnType<RPCStream[TName]>>;
 }
 
-interface RPCErrorResponseMessage {
+export interface RPCErrorResponseMessage {
   type: MessageType.RPCResponse;
   target: MessageTarget | undefined;
   sourceId: string;
   error: { name?: string; message: string; stack?: string };
 }
 
-interface RPCSuccessResponseMessage<Result = unknown> {
+export interface RPCSuccessResponseMessage<Result = unknown> {
   type: MessageType.RPCResponse;
   target: MessageTarget | undefined;
   sourceId: string;
