@@ -149,16 +149,10 @@ export function createRpcClient(adapter: MessageAdapter): RpcClient {
       return { ...this, signal };
     },
     aggregate(name, ...params) {
-      const { target, signal } = this;
-
-      if (target) {
+      if (this.target) {
         return Promise.reject(
           new Error("Cannot aggregate a request with client target")
         );
-      }
-
-      if (signal?.aborted) {
-        return Promise.reject(getAbortError(signal));
       }
 
       const id = createId();
@@ -175,7 +169,8 @@ export function createRpcClient(adapter: MessageAdapter): RpcClient {
         })
       );
 
-      return firstValueFrom(
+      return toPromise(
+        this,
         response$.pipe(
           sendWith(adapter, {
             type: MessageType.RPCRequest,
@@ -183,22 +178,11 @@ export function createRpcClient(adapter: MessageAdapter): RpcClient {
             id,
             name,
             params,
-          }),
-          timeout({
-            first: this.timeout,
-            with: () => throwError(() => new Error(RPC_MESSAGE_TIMEOUT)),
-          }),
-          rejectOnAbort(signal)
+          })
         )
       );
     },
     request(name, ...params) {
-      const { target, signal } = this;
-
-      if (signal?.aborted) {
-        return Promise.reject(getAbortError(signal));
-      }
-
       const id = createId();
 
       const response$ = adapter.messages$.pipe(
@@ -209,20 +193,16 @@ export function createRpcClient(adapter: MessageAdapter): RpcClient {
         map(getResult)
       );
 
-      return firstValueFrom(
+      return toPromise(
+        this,
         response$.pipe(
           sendWith(adapter, {
             type: MessageType.RPCRequest,
-            target,
+            target: this.target,
             id,
             name,
             params,
-          }),
-          timeout({
-            first: this.timeout,
-            with: () => throwError(() => new Error(RPC_MESSAGE_TIMEOUT)),
-          }),
-          rejectOnAbort(signal)
+          })
         )
       );
     },
@@ -486,6 +466,25 @@ export function createRpcStreamHandler(adapter: MessageAdapter) {
 
     return cleanup;
   };
+}
+
+function toPromise<T>(
+  { signal, timeout: timeoutMs }: RpcClient,
+  source: Observable<T>
+): Promise<T> {
+  if (signal?.aborted) {
+    return Promise.reject(getAbortError(signal));
+  }
+
+  return firstValueFrom(
+    source.pipe(
+      timeout({
+        first: timeoutMs,
+        with: () => throwError(() => new Error(RPC_MESSAGE_TIMEOUT)),
+      }),
+      rejectOnAbort(signal)
+    )
+  );
 }
 
 function getResult(response: RPCResponseMessage): SafeAny {
