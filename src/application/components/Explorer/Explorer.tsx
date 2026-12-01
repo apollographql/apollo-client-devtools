@@ -220,6 +220,9 @@ export const Explorer = ({
           });
         }
       },
+      error: (error: Error) => {
+        postMessage({ name: SCHEMA_ERROR, error: error.message });
+      },
     });
   });
 
