@@ -1,4 +1,5 @@
 import { filter, fromEvent, map } from "rxjs";
+import { bind, wrapMessagePort } from "../messagePort";
 
 const SOURCE = "apollo-client-devtools-channel";
 
@@ -30,10 +31,29 @@ function isConnectMessage<MessageType extends ConnectMessage["type"]>(
   );
 }
 
+const NativeMessageChannel = MessageChannel;
+const getPort1 = Object.getOwnPropertyDescriptor(
+  MessageChannel.prototype,
+  "port1"
+)!.get!;
+const getPort2 = Object.getOwnPropertyDescriptor(
+  MessageChannel.prototype,
+  "port2"
+)!.get!;
+
+function createMessageChannel() {
+  const channel = new NativeMessageChannel();
+
+  return {
+    port1: bind(getPort1, channel)() as MessagePort,
+    port2: bind(getPort2, channel)() as MessagePort,
+  };
+}
+
 // Both manifests inject tab.js before hook.js at document_start, so the tab's
 // listener is installed synchronously before the hook sends its message.
 export function createTabMessagePort(window: Window): MessagePort {
-  const { port1, port2 } = new MessageChannel();
+  const { port1, port2 } = createMessageChannel();
   window.postMessage(
     { source: SOURCE, type: "connectTab" } satisfies ConnectTabMessage,
     "*",
@@ -62,8 +82,8 @@ export function connectTabMessagePort(window: Window) {
 }
 
 export function createClientMessagePort(port: MessagePort, clientId: string) {
-  const { port1, port2 } = new MessageChannel();
-  port.postMessage(
+  const { port1, port2 } = createMessageChannel();
+  wrapMessagePort(port).postMessage(
     {
       source: SOURCE,
       type: "connectClient",

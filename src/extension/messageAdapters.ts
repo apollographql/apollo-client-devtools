@@ -6,6 +6,7 @@ import {
 } from "./messages";
 import type { ApolloClientDevtoolsMessage, DevtoolsMessage } from "./messages";
 import { serializeError } from "./errorSerialization";
+import { wrapMessagePort } from "./messagePort";
 
 type MessageListener = (message: unknown) => void;
 
@@ -208,15 +209,15 @@ interface MessagePortMessageAdapterOptions {
 }
 
 const call = Function.prototype.call;
-const portPostMessage = call.bind(MessagePort.prototype.postMessage);
 const getMessageEventData = call.bind(
   Object.getOwnPropertyDescriptor(MessageEvent.prototype, "data")!.get!
 );
 
 export function createMessagePortMessageAdapter(
-  port: MessagePort,
+  nativePort: MessagePort,
   options: MessagePortMessageAdapterOptions = {}
 ): MessageAdapter {
+  const port = wrapMessagePort(nativePort);
   port.start();
 
   return new MessageAdapter({
@@ -231,7 +232,7 @@ export function createMessagePortMessageAdapter(
       };
     },
     postMessage(message) {
-      portPostMessage(port, message);
+      port.postMessage(message);
     },
     connect() {
       this.on(MessageType.CloseMessagePort, () => this.disconnect());
