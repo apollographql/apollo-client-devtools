@@ -115,6 +115,7 @@ export const Explorer = ({
   const [queryCache, setQueryCache] = useState<FetchPolicy>(
     FetchPolicy.NoCache
   );
+  const getQueryCache = useEffectEvent(() => queryCache);
 
   const postMessage = useCallback((message: OutgoingMessageEvent) => {
     iframeRef.current.promise.then((embeddedExplorerIFrame) => {
@@ -255,7 +256,7 @@ export const Explorer = ({
             operation: event.data.operation,
             operationName: event.data.operationName,
             variables: event.data.variables ?? undefined,
-            fetchPolicy: queryCache,
+            fetchPolicy: getQueryCache(),
           }).subscribe({
             next: (response) => {
               postMessage({
@@ -281,7 +282,7 @@ export const Explorer = ({
         subscriptions.forEach((subscription) => subscription.unsubscribe());
       };
     }
-  }, [clientId, queryCache, postMessage]);
+  }, [clientId, postMessage]);
 
   const embedIframeSrcString = useMemo(
     () =>
