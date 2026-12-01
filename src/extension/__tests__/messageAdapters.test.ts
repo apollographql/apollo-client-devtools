@@ -1142,3 +1142,60 @@ test("messages$: completes immediately without adding listener on source when su
   expect(next).not.toHaveBeenCalled();
   expect(complete).toHaveBeenCalledTimes(1);
 });
+
+test("disconnected$: emits when the adapter disconnects", () => {
+  const source = createTestSource();
+  const adapter = new MessageAdapter(source);
+
+  const handleDisconnect = jest.fn();
+  adapter.disconnected$.subscribe(handleDisconnect);
+
+  expect(handleDisconnect).not.toHaveBeenCalled();
+
+  adapter.disconnect();
+
+  expect(handleDisconnect).toHaveBeenCalledTimes(1);
+});
+
+test("disconnected$: emits when the source disconnects the adapter", () => {
+  const source = createTestSource();
+  let disconnectFromSource!: () => void;
+  const adapter = new MessageAdapter({
+    ...source,
+    connect() {
+      disconnectFromSource = () => this.disconnect();
+    },
+  });
+
+  const handleDisconnect = jest.fn();
+  adapter.disconnected$.subscribe(handleDisconnect);
+
+  disconnectFromSource();
+
+  expect(handleDisconnect).toHaveBeenCalledTimes(1);
+});
+
+test("disconnected$: emits immediately when subscribing after disconnect", () => {
+  const source = createTestSource();
+  const adapter = new MessageAdapter(source);
+
+  adapter.disconnect();
+
+  const handleDisconnect = jest.fn();
+  adapter.disconnected$.subscribe(handleDisconnect);
+
+  expect(handleDisconnect).toHaveBeenCalledTimes(1);
+});
+
+test("disconnected$: emits once when disconnecting multiple times", () => {
+  const source = createTestSource();
+  const adapter = new MessageAdapter(source);
+
+  const handleDisconnect = jest.fn();
+  adapter.disconnected$.subscribe(handleDisconnect);
+
+  adapter.disconnect();
+  adapter.disconnect();
+
+  expect(handleDisconnect).toHaveBeenCalledTimes(1);
+});

@@ -53,6 +53,7 @@ export class MessageAdapter {
   private reconnect$ = new Subject<void>();
   private disconnect$ = new ReplaySubject<void>();
 
+  readonly disconnected$ = this.disconnect$.asObservable();
   readonly messages$ = this.reconnect$.pipe(
     startWith(undefined),
     switchMap(() => {
