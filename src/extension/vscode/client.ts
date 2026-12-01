@@ -1,11 +1,14 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { ApolloClient } from "@/types";
 import { createActor } from "../actor";
-import { createRpcClient, createRpcHandler } from "../rpc";
+import {
+  createRpcClient,
+  createRpcHandler,
+  createRpcStreamHandler,
+} from "../rpc";
 import { createHandler } from "../tab/helpers";
 import { loadErrorCodes } from "../tab/loadErrorCodes";
 import { MessageAdapter } from "../messageAdapters";
-import { handleExplorerRequests } from "../tab/handleExplorerRequests";
 import { setMaxListeners, WeakRef, FinalizationRegistry } from "./polyfills";
 import { createId } from "../../utils/createId";
 import type {
@@ -110,6 +113,7 @@ function registerClient(
   const wsAdapter = createWsAdapter(ws, signal);
   const wsRpcClient = createRpcClient(wsAdapter);
   const wsRpcHandler = createRpcHandler(wsAdapter);
+  const wsRpcStreamHandler = createRpcStreamHandler(wsAdapter);
   const wsActor = createActor(wsAdapter);
 
   function getQueries(): QueryV3Details[] | QueryV4Details[] {
@@ -154,7 +158,25 @@ function registerClient(
     () => getClientHandler()?.getClient().cache.extract(true) ?? {},
     { signal }
   );
-  handleExplorerRequests(wsActor, getClientHandler, { signal });
+  wsRpcStreamHandler(
+    "executeOperation",
+    ({ push, close }, request) => {
+      const handler = getClientHandler();
+
+      if (!handler) {
+        return close();
+      }
+
+      const subscription = handler.executeOperation(request).subscribe({
+        next: ({ response }) => push(response),
+        complete: close,
+        error: close,
+      });
+
+      return () => subscription.unsubscribe();
+    },
+    { signal }
+  );
 
   const id = createId();
 
