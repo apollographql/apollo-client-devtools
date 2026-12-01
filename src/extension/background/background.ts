@@ -193,6 +193,8 @@ function connectClientPort(port: browser.Runtime.Port) {
   });
 
   port.onDisconnect.addListener(() => {
+    if (tab.clients.get(clientId)?.port !== port) return;
+
     postMessage(
       tab.devtools,
       createDevtoolsMessage({ type: MessageType.DisconnectClient, clientId })
