@@ -6,6 +6,7 @@ import { createRpcClient, createRpcHandler } from "../rpc";
 import { MessageType } from "../messages";
 import { serializeError } from "../errorSerialization";
 import { createActor } from "../actor";
+import { filterMessageType } from "../operators";
 import type { ApolloClientInfo } from "../../types";
 import allErrorCodes from "../../../all-clients/errorcodes.json";
 import { restoreErrorCodes } from "../../../all-clients/restore-errorcodes.mjs";
@@ -121,14 +122,14 @@ export function runServer(
         clientId: id,
       });
     });
-    wsAdapter.addListener((message) => {
-      if (
-        message.type === MessageType.RPCStreamChunk ||
-        message.type === MessageType.RPCTerminateStream
-      ) {
-        messageAdapter.postMessage(message);
-      }
-    });
+    wsAdapter.messages$
+      .pipe(
+        filterMessageType(
+          MessageType.RPCStreamChunk,
+          MessageType.RPCTerminateStream
+        )
+      )
+      .subscribe((message) => messageAdapter.postMessage(message));
     wsRpcHandler("getErrorCodes", (version) => {
       if (version in allErrorCodes.byVersion) {
         return restoreErrorCodes(allErrorCodes, version);
