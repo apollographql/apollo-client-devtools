@@ -930,6 +930,7 @@ test("rejects and cleans up when posting the request throws", async () => {
   const source = createTestSource();
   const client = createRpcClient(new MessageAdapter(source));
   const { signal } = new AbortController();
+  const addEventListener = jest.spyOn(signal, "addEventListener");
   const removeEventListener = jest.spyOn(signal, "removeEventListener");
   source.postMessage.mockImplementation(() => {
     throw new Error("Could not send");
@@ -939,9 +940,8 @@ test("rejects and cleans up when posting the request throws", async () => {
     new Error("Could not send")
   );
   expect(source.mocks.removeListener).toHaveBeenCalled();
-  expect(removeEventListener).toHaveBeenCalledWith(
-    "abort",
-    expect.any(Function)
+  expect(removeEventListener).toHaveBeenCalledTimes(
+    addEventListener.mock.calls.length
   );
 });
 

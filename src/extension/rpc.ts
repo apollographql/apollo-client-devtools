@@ -11,7 +11,11 @@ import { createId } from "../utils/createId";
 import { RPC_MESSAGE_TIMEOUT } from "./errorMessages";
 import { deserializeError, serializeError } from "./errorSerialization";
 import type { MessageAdapter } from "./messageAdapters";
-import type { AggregateResponse, MessageTarget } from "./messages";
+import type {
+  AggregateResponse,
+  ApolloClientDevtoolsMessage,
+  MessageTarget,
+} from "./messages";
 import { MessageType } from "./messages";
 import type {
   MutationV3Details,
@@ -24,7 +28,21 @@ import type {
   MemoryInternalsV4,
 } from "./tab/v4/types";
 import type { CacheWrite } from "./tab/shared/types";
+import type { Observable } from "rxjs";
+import {
+  defer,
+  EMPTY,
+  filter,
+  firstValueFrom,
+  map,
+  merge,
+  take,
+  takeUntil,
+  throwError,
+  timeout,
+} from "rxjs";
 import { getAbortError } from "./errors";
+import { throwOnAbort } from "./operators";
 
 export type RPCRequest = {
   getClient(): ApolloClientInfo | null;
@@ -211,65 +229,52 @@ export function createRpcClient(adapter: MessageAdapter): RpcClient {
         return Promise.reject(getAbortError(signal));
       }
 
-      return new Promise<SafeAny>((resolve, reject) => {
-        const id = createId();
+      const id = createId();
 
-        const timeout = setTimeout(() => {
-          cleanup();
-          reject(new Error(RPC_MESSAGE_TIMEOUT));
-        }, this.timeout);
-
-        function handleAbort() {
-          cleanup();
-          reject(getAbortError(signal!));
-        }
-
-        function cleanup() {
-          clearTimeout(timeout);
-          removeListener();
-          signal?.removeEventListener("abort", handleAbort);
-        }
-
-        const removeListener = adapter.addListener((message) => {
-          if (
-            message.type === MessageType.PostMessageError &&
+      const response$ = adapter.messages$.pipe(
+        filter(
+          (
+            message
+          ): message is Extract<
+            ApolloClientDevtoolsMessage,
+            { type: MessageType.RPCResponse | MessageType.PostMessageError }
+          > =>
+            (message.type === MessageType.RPCResponse ||
+              message.type === MessageType.PostMessageError) &&
             message.sourceId === id
-          ) {
-            reject(deserializeError(message.error));
-            return cleanup();
-          }
-
-          if (
-            message.type !== MessageType.RPCResponse ||
-            message.sourceId !== id
-          ) {
-            return;
-          }
-
+        ),
+        take(1),
+        map((message): SafeAny => {
           if ("error" in message) {
-            reject(deserializeError(message.error));
-          } else {
-            resolve(message.result);
+            throw deserializeError(message.error);
           }
 
-          cleanup();
+          return message.result;
+        })
+      );
+
+      // Subscribed after response$ so a synchronous response isn't missed
+      const send$ = defer(() => {
+        adapter.postMessage({
+          type: MessageType.RPCRequest,
+          target,
+          id,
+          name,
+          params,
         });
 
-        signal?.addEventListener("abort", handleAbort, { once: true });
-
-        try {
-          adapter.postMessage({
-            type: MessageType.RPCRequest,
-            target,
-            id,
-            name,
-            params,
-          });
-        } catch (error) {
-          cleanup();
-          reject(error);
-        }
+        return EMPTY;
       });
+
+      return firstValueFrom(
+        merge(response$, send$).pipe(
+          timeout({
+            first: this.timeout,
+            with: () => throwError(() => new Error(RPC_MESSAGE_TIMEOUT)),
+          }),
+          rejectOnAbort(signal)
+        )
+      );
     },
     stream(name, ...params) {
       const streamId = createId();
@@ -540,4 +545,9 @@ export function createRpcStreamHandler(adapter: MessageAdapter) {
 
     return cleanup;
   };
+}
+
+function rejectOnAbort<T>(signal: AbortSignal | undefined) {
+  return (source: Observable<T>) =>
+    signal ? source.pipe(takeUntil(throwOnAbort(signal))) : source;
 }
