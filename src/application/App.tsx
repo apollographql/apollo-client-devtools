@@ -23,7 +23,11 @@ import IconGitHubSolid from "@apollo/icons/small/IconGitHubSolid.svg";
 import { SettingsModal } from "./components/Layouts/SettingsModal";
 import Logo from "@apollo/icons/logos/LogoSymbol.svg";
 import { BannerAlert } from "./components/BannerAlert";
-import { useIsExtensionInvalidated } from "./machines/devtoolsMachine";
+import {
+  useIsClientDisconnected,
+  useIsExtensionInvalidated,
+} from "./machines/devtoolsMachine";
+import { NoClientEmptyState } from "./components/NoClientEmptyState/NoClientEmptyState";
 import { ErrorModals } from "./components/ErrorModals/ErrorModals";
 import { ButtonGroup } from "./components/ButtonGroup";
 import { GitHubIssueLink } from "./components/GitHubIssueLink";
@@ -72,6 +76,7 @@ const stableEmptyClients: Required<AppQuery["clients"]> = [];
 
 export const App = () => {
   const isExtensionInvalidated = useIsExtensionInvalidated();
+  const isClientDisconnected = useIsClientDisconnected();
   const [autoRecordCacheWrites] = useLocalStorage("autoRecordCacheWrites");
   const { data, refetch } = useQuery(APP_QUERY);
 
@@ -226,56 +231,65 @@ export const App = () => {
             </ButtonGroup>
           </div>
         </div>
-        {/**
-         * We need to keep the iframe inside of the `Explorer` loaded at all times
-         * so that we don't reload the iframe when we come to this tab
-         */}
-        <Tabs.Content
-          className="flex flex-col flex-1"
-          value={Screens.Explorer}
-          forceMount
-        >
-          <Explorer
-            clientId={selectedClientId}
-            isVisible={selected === Screens.Explorer}
-            explorerRef={explorerRef}
-          />
-        </Tabs.Content>
-        <Tabs.Content
-          className="flex-1 overflow-hidden"
-          value={Screens.Queries}
-        >
-          <TabErrorBoundary>
-            <Queries clientId={selectedClientId} explorerRef={explorerRef} />
-          </TabErrorBoundary>
-        </Tabs.Content>
-        <Tabs.Content
-          className="flex-1 overflow-hidden"
-          value={Screens.Mutations}
-        >
-          <TabErrorBoundary>
-            <Mutations clientId={selectedClientId} explorerRef={explorerRef} />
-          </TabErrorBoundary>
-        </Tabs.Content>
-        <Tabs.Content className="flex-1 overflow-hidden" value={Screens.Cache}>
-          <TabErrorBoundary>
-            <Cache
+        {isClientDisconnected && <NoClientEmptyState />}
+        <div className={isClientDisconnected ? "hidden" : "contents"}>
+          {/**
+           * We need to keep the iframe inside of the `Explorer` loaded at all times
+           * so that we don't reload the iframe when we come to this tab
+           */}
+          <Tabs.Content
+            className="flex flex-col flex-1"
+            value={Screens.Explorer}
+            forceMount
+          >
+            <Explorer
               clientId={selectedClientId}
-              isRecordingCacheWrites={isRecordingCacheWrites}
-              onToggleRecordCacheWrites={() =>
-                setIsRecordingCacheWrites((value) => !value)
-              }
+              isVisible={selected === Screens.Explorer}
+              explorerRef={explorerRef}
             />
-          </TabErrorBoundary>
-        </Tabs.Content>
-        <Tabs.Content
-          className="flex flex-1 overflow-hidden"
-          value={Screens.Memory}
-        >
-          <TabErrorBoundary>
-            <MemoryInternals clientId={selectedClientId} />
-          </TabErrorBoundary>
-        </Tabs.Content>
+          </Tabs.Content>
+          <Tabs.Content
+            className="flex-1 overflow-hidden"
+            value={Screens.Queries}
+          >
+            <TabErrorBoundary>
+              <Queries clientId={selectedClientId} explorerRef={explorerRef} />
+            </TabErrorBoundary>
+          </Tabs.Content>
+          <Tabs.Content
+            className="flex-1 overflow-hidden"
+            value={Screens.Mutations}
+          >
+            <TabErrorBoundary>
+              <Mutations
+                clientId={selectedClientId}
+                explorerRef={explorerRef}
+              />
+            </TabErrorBoundary>
+          </Tabs.Content>
+          <Tabs.Content
+            className="flex-1 overflow-hidden"
+            value={Screens.Cache}
+          >
+            <TabErrorBoundary>
+              <Cache
+                clientId={selectedClientId}
+                isRecordingCacheWrites={isRecordingCacheWrites}
+                onToggleRecordCacheWrites={() =>
+                  setIsRecordingCacheWrites((value) => !value)
+                }
+              />
+            </TabErrorBoundary>
+          </Tabs.Content>
+          <Tabs.Content
+            className="flex flex-1 overflow-hidden"
+            value={Screens.Memory}
+          >
+            <TabErrorBoundary>
+              <MemoryInternals clientId={selectedClientId} />
+            </TabErrorBoundary>
+          </Tabs.Content>
+        </div>
       </Tabs>
     </>
   );

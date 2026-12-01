@@ -1,13 +1,6 @@
-import { Button } from "../Button";
 import { Disclosure } from "../Disclosure";
 import { ExternalLink } from "../ExternalLink";
 import { GitHubIssueLink } from "../GitHubIssueLink";
-import { Modal } from "../Modal";
-
-interface ClientNotFoundModalProps {
-  open: boolean;
-  onRetry: () => void;
-}
 
 function DevtoolsEnabledOptionLink() {
   return (
@@ -17,15 +10,14 @@ function DevtoolsEnabledOptionLink() {
   );
 }
 
-export function ClientNotFoundModal({
-  open,
-  onRetry,
-}: ClientNotFoundModalProps) {
+export function ClientNotFound() {
   return (
-    <Modal open={open} size="xl">
-      <Modal.Header>
-        <Modal.Title>Could not find client</Modal.Title>
-        <Modal.Description>
+    <div className="mx-auto w-full max-w-3xl px-6 py-8 pb-16">
+      <div className="flex flex-col gap-2">
+        <h1 className="text-heading dark:text-heading-dark text-xl font-medium font-heading">
+          No Apollo Client found yet
+        </h1>
+        <p className="text-secondary dark:text-secondary-dark text-md">
           An Apollo Client instance was not found, either because an Apollo
           Client instance was never created, or because it could not be
           discovered. Apollo Client Devtools connects automatically as soon as a
@@ -33,18 +25,18 @@ export function ClientNotFoundModal({
           <DevtoolsEnabledOptionLink /> in your <code>ApolloClient</code>{" "}
           instance to <code>true</code> (or the <code>connectToDevTools</code>{" "}
           option in Apollo Client versions before 3.11).
-        </Modal.Description>
-        <Modal.Description>
+        </p>
+        <p className="text-secondary dark:text-secondary-dark text-md">
           If you&apos;ve already set the <DevtoolsEnabledOptionLink />, please
           try one of the following suggestions.
-        </Modal.Description>
-        <Modal.Description>
+        </p>
+        <p className="text-secondary dark:text-secondary-dark text-md">
           Please <GitHubIssueLink>create an issue</GitHubIssueLink> if you have
           followed the suggestions and continue to see this message. This could
           be a bug with Apollo Client Devtools.
-        </Modal.Description>
-      </Modal.Header>
-      <Modal.Body>
+        </p>
+      </div>
+      <div>
         <div className="mt-4 flex flex-col gap-2">
           <Disclosure>
             <Disclosure.Button>
@@ -118,12 +110,7 @@ export function ClientNotFoundModal({
             </Disclosure.Panel>
           </Disclosure>
         </div>
-      </Modal.Body>
-      <Modal.Footer>
-        <Button size="md" variant="primary" onClick={onRetry}>
-          Retry
-        </Button>
-      </Modal.Footer>
-    </Modal>
+      </div>
+    </div>
   );
 }
