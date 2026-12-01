@@ -8,8 +8,11 @@ import { getPrivateAccess } from "@/privateAccess";
 import { createId } from "../../utils/createId";
 import type { MutationV3Details, QueryV3Details } from "./v3/types";
 import type { MutationV4Details, QueryV4Details } from "./v4/types";
-import type { ActorMessage } from "../actor";
-import type { EmbeddedExplorerResponse, ExplorerResponse } from "@/types";
+import type {
+  EmbeddedExplorerResponse,
+  ExplorerRequest,
+  ExplorerResponse,
+} from "@/types";
 import type { Observable } from "rxjs";
 import { EMPTY, from, map } from "rxjs";
 import {
@@ -23,10 +26,6 @@ import { getOperationDefinition } from "@/utils/getOperationDefinition";
 export type IDv3 = string & { __version?: "v3" };
 export type IDv4 = string & { __version?: "v4" };
 
-type ExplorerRequest = Extract<
-  ActorMessage,
-  { type: "explorerRequest" }
->["payload"];
 export type FetchPolicy = ExplorerRequest["fetchPolicy"];
 
 export abstract class ClientHandler<
