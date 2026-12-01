@@ -407,13 +407,17 @@ export function createRpcStreamHandler(adapter: MessageAdapter) {
   // In case messages in the stream get pushed very fast, we want to keep the
   // source app fast so we process the messages async
   const messageQueue: RPCStreamChunkMessage[] = [];
+  const schedule =
+    typeof requestIdleCallback === "function"
+      ? requestIdleCallback
+      : setTimeout;
 
   function processQueue() {
     if (!messageQueue.length) {
       return;
     }
 
-    requestIdleCallback(() => {
+    schedule(() => {
       const message = messageQueue.shift();
 
       if (message) {
