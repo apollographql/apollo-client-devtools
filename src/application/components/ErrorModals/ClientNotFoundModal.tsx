@@ -102,9 +102,9 @@ export function ClientNotFoundModal({
             </Disclosure.Button>
             <Disclosure.Panel>
               <p>
-                Apollo Client Devtools relies on the presence of a global{" "}
-                <code>window.__APOLLO_CLIENT__</code> variable set from the
-                Apollo Client instance. Check your browser console for{" "}
+                Apollo Client sets a global{" "}
+                <code>window.__APOLLO_CLIENT__</code> variable when it connects
+                to Apollo Client Devtools. Check your browser console for{" "}
                 <code>window.__APOLLO_CLIENT__</code> to see if this variable is
                 set.
               </p>
