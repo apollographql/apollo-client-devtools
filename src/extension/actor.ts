@@ -1,25 +1,11 @@
 import type { MessageTarget } from "./messages";
 import { MessageType } from "./messages";
 import type { MessageAdapter } from "./messageAdapters";
-import type { ApolloClientInfo, ExplorerResponse } from "../types";
-import type { DocumentNode, FetchPolicy } from "@apollo/client";
-import type { JSONObject } from "../application/types/json";
+import type { ApolloClientInfo } from "../types";
 import type { DevToolsMachineEvents } from "../application/machines/devtoolsMachine";
 
 export type ActorMessage =
   | { type: "registerClient"; payload: ApolloClientInfo }
-  | {
-      type: "explorerRequest";
-      payload: {
-        clientId: string;
-        operation: DocumentNode;
-        operationName: string | undefined;
-        variables: JSONObject | undefined;
-        fetchPolicy: FetchPolicy;
-      };
-    }
-  | { type: "explorerResponse"; payload: ExplorerResponse }
-  | { type: "explorerSubscriptionTermination" }
   | { type: "pageNavigated" }
   | { type: "panelHidden" }
   | { type: "panelShown" }
