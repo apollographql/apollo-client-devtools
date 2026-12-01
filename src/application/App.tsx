@@ -23,10 +23,7 @@ import IconGitHubSolid from "@apollo/icons/small/IconGitHubSolid.svg";
 import { SettingsModal } from "./components/Layouts/SettingsModal";
 import Logo from "@apollo/icons/logos/LogoSymbol.svg";
 import { BannerAlert } from "./components/BannerAlert";
-import {
-  useDevToolsActorRef,
-  useIsExtensionInvalidated,
-} from "./machines/devtoolsMachine";
+import { useIsExtensionInvalidated } from "./machines/devtoolsMachine";
 import { ErrorModals } from "./components/ErrorModals/ErrorModals";
 import { ButtonGroup } from "./components/ButtonGroup";
 import { GitHubIssueLink } from "./components/GitHubIssueLink";
@@ -76,7 +73,6 @@ const stableEmptyClients: Required<AppQuery["clients"]> = [];
 export const App = () => {
   const isExtensionInvalidated = useIsExtensionInvalidated();
   const [autoRecordCacheWrites] = useLocalStorage("autoRecordCacheWrites");
-  const { send } = useDevToolsActorRef();
   const { data, refetch } = useQuery(APP_QUERY);
 
   useDevtoolsMessage(MessageType.ConnectClient, () => {
@@ -92,7 +88,7 @@ export const App = () => {
   });
 
   useActorEvent("pageNavigated", () => {
-    send({ type: "client.setCount", count: 0 });
+    refetch();
   });
 
   const [isRecordingCacheWrites, setIsRecordingCacheWrites] = useState(
