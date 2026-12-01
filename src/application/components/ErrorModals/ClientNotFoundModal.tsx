@@ -9,10 +9,10 @@ interface ClientNotFoundModalProps {
   onRetry: () => void;
 }
 
-function ConnectToDevToolsOptionLink() {
+function DevtoolsEnabledOptionLink() {
   return (
-    <ExternalLink href="https://www.apollographql.com/docs/react/api/core/ApolloClient#apolloclientoptions-connecttodevtools">
-      <code>connectToDevTools</code> option
+    <ExternalLink href="https://www.apollographql.com/docs/react/api/core/ApolloClient#devtoolsoptions-enabled">
+      <code>devtools.enabled</code> option
     </ExternalLink>
   );
 }
@@ -30,11 +30,12 @@ export function ClientNotFoundModal({
           Client instance was never created, or because it could not be
           discovered. Apollo Client Devtools connects automatically as soon as a
           client is created. You can often solve this issue by setting the{" "}
-          <ConnectToDevToolsOptionLink /> in your <code>ApolloClient</code>{" "}
-          instance to <code>true</code>.
+          <DevtoolsEnabledOptionLink /> in your <code>ApolloClient</code>{" "}
+          instance to <code>true</code> (or the <code>connectToDevTools</code>{" "}
+          option in Apollo Client versions before 3.11).
         </Modal.Description>
         <Modal.Description>
-          If you&apos;ve already set the <ConnectToDevToolsOptionLink />, please
+          If you&apos;ve already set the <DevtoolsEnabledOptionLink />, please
           try one of the following suggestions.
         </Modal.Description>
         <Modal.Description>
@@ -64,7 +65,7 @@ export function ClientNotFoundModal({
                 article for examples on configuring your bundler.
               </p>
               <p className="mt-4">
-                Alternatively, set the <ConnectToDevToolsOptionLink /> to{" "}
+                Alternatively, set the <DevtoolsEnabledOptionLink /> to{" "}
                 <code>true</code> in your Apollo Client instance.
               </p>
             </Disclosure.Panel>
@@ -77,7 +78,7 @@ export function ClientNotFoundModal({
             <Disclosure.Panel>
               By default, Apollo Client only connects to Apollo Client Devtools
               in development mode. To use Apollo Client Devtools for your
-              production application, set the <ConnectToDevToolsOptionLink /> to{" "}
+              production application, set the <DevtoolsEnabledOptionLink /> to{" "}
               <code>true</code> in your Apollo Client instance.
             </Disclosure.Panel>
           </Disclosure>
@@ -98,7 +99,7 @@ export function ClientNotFoundModal({
 
           <Disclosure>
             <Disclosure.Button>
-              I have set <code>connectToDevTools</code> to <code>true</code>
+              I have set <code>devtools.enabled</code> to <code>true</code>
             </Disclosure.Button>
             <Disclosure.Panel>
               <p>
