@@ -12,7 +12,7 @@ import { RPC_MESSAGE_TIMEOUT } from "./errorMessages";
 import { deserializeError, serializeError } from "./errorSerialization";
 import type { MessageAdapter } from "./messageAdapters";
 import type { AggregateResponse, MessageTarget } from "./messages";
-import { MessageType } from "./messages";
+import { isMessageType, MessageType } from "./messages";
 import type {
   MutationV3Details,
   QueryV3Details,
@@ -24,10 +24,11 @@ import type {
   MemoryInternalsV4,
 } from "./tab/v4/types";
 import type { CacheWrite } from "./tab/shared/types";
-import type { Observable, Subscription } from "rxjs";
+import type { Subscription } from "rxjs";
 import {
   catchError,
   defer,
+  endWith,
   filter,
   finalize,
   firstValueFrom,
@@ -35,6 +36,7 @@ import {
   map,
   mergeMap,
   NEVER,
+  Observable,
   of,
   take,
   takeUntil,
@@ -371,80 +373,55 @@ export function createRpcStreamHandler(adapter: MessageAdapter) {
 
     listeners.add(name);
 
-    const cleanupFnsByStreamId = new Map<string, () => void>();
+    const abort$ = options.signal ? fromEvent(options.signal, "abort") : NEVER;
 
-    const cleanupAll = () => {
-      cleanupFnsByStreamId.forEach((cleanup) => cleanup());
-    };
+    const subscription = adapter.messages$
+      .pipe(
+        filterMessageType(MessageType.RPCStartStream),
+        filter((message) => message.name === name),
+        mergeMap(({ id: streamId, params }) => {
+          // Stops the stream without sending a terminate message back
+          const stop$ = adapter.messages$.pipe(
+            filter(
+              (message) =>
+                isMessageType(message, MessageType.DevtoolsDisconnected) ||
+                (isMessageType(message, MessageType.RPCTerminateStream) &&
+                  message.streamId === streamId)
+            ),
+            // Also stop when the adapter disconnects
+            endWith(undefined),
+            take(1)
+          );
 
-    const unsubscribeDevtoolsDisconnected = adapter.on(
-      MessageType.DevtoolsDisconnected,
-      cleanupAll
-    );
+          return new Observable<ReturnType<RPCStream[TName]>>((subscriber) =>
+            handler(
+              {
+                push: (value) => subscriber.next(value),
+                close: () => subscriber.complete(),
+              },
+              ...(params as Parameters<RPCStream[TName]>)
+            )
+          ).pipe(
+            map(
+              (value): RPCStreamChunkMessage => ({
+                type: MessageType.RPCStreamChunk,
+                streamId,
+                value,
+              })
+            ),
+            endWith<RPCStreamChunkMessage | RPCTerminateStreamMessage>({
+              type: MessageType.RPCTerminateStream,
+              streamId,
+            }),
+            takeUntil(stop$)
+          );
+        }),
+        takeUntil(abort$),
+        finalize(() => listeners.delete(name))
+      )
+      .subscribe(postMessage);
 
-    const unsubscribeTerminate = adapter.on(
-      MessageType.RPCTerminateStream,
-      ({ streamId }) => {
-        cleanupFnsByStreamId.get(streamId)?.();
-      }
-    );
-
-    const unsubscribeStream = adapter.on(
-      MessageType.RPCStartStream,
-      (message) => {
-        if (message.name !== name) return;
-
-        const { id: streamId, params } = message;
-        let closed = false;
-
-        function push(value: ReturnType<RPCStream[TName]>) {
-          if (closed) {
-            return;
-          }
-
-          postMessage({ type: MessageType.RPCStreamChunk, streamId, value });
-        }
-
-        function close() {
-          if (closed) {
-            return;
-          }
-
-          cleanupFnsByStreamId.get(streamId)?.();
-          postMessage({
-            type: MessageType.RPCTerminateStream,
-            streamId,
-          });
-        }
-
-        let cleanup: (() => void) | void = undefined;
-        cleanupFnsByStreamId.set(streamId, () => {
-          closed = true;
-          cleanup?.();
-          cleanupFnsByStreamId.delete(streamId);
-        });
-
-        cleanup = handler(
-          { push, close },
-          ...(params as Parameters<RPCStream[TName]>)
-        );
-
-        if (closed) cleanup?.();
-      }
-    );
-
-    const cleanup = () => {
-      cleanupAll();
-      listeners.delete(name);
-      unsubscribeStream();
-      unsubscribeTerminate();
-      unsubscribeDevtoolsDisconnected();
-      unsubscribeDisconnect();
-    };
-    options.signal?.addEventListener("abort", cleanup, { once: true });
-    const unsubscribeDisconnect = adapter.onDisconnect(cleanup);
-
-    return cleanup;
+    return () => subscription.unsubscribe();
   };
 }
 
