@@ -7,6 +7,15 @@ import {
 import type { ApolloClientDevtoolsMessage, DevtoolsMessage } from "./messages";
 import { serializeError } from "./errorSerialization";
 import { wrapMessagePort } from "./messagePort";
+import {
+  Observable,
+  ReplaySubject,
+  share,
+  startWith,
+  Subject,
+  switchMap,
+  takeUntil,
+} from "rxjs";
 
 type MessageListener = (message: unknown) => void;
 
@@ -41,12 +50,33 @@ export class MessageAdapter {
 
   private _closed = false;
 
+  private reconnect$ = new Subject<void>();
+  private disconnect$ = new ReplaySubject<void>();
+
+  readonly messages$ = this.reconnect$.pipe(
+    startWith(undefined),
+    switchMap(() => {
+      return new Observable<ApolloClientDevtoolsMessage>((observer) => {
+        return this.source.addListener((message) => {
+          if (isDevtoolsMessage(message)) {
+            observer.next(message);
+          }
+        });
+      });
+    }),
+    takeUntil(this.disconnect$),
+    share()
+  );
+
   constructor({ jsonSerialize = false, ...source }: MessageAdapterOptions) {
     this.source = source;
     this.jsonSerialize = jsonSerialize;
     this.handleMessage = this.handleMessage.bind(this);
 
-    this.source.connect?.call(this, () => this.resubscribe());
+    this.source.connect?.call(this, () => {
+      this.resubscribe();
+      this.reconnect$.next();
+    });
   }
 
   get closed() {
@@ -129,6 +159,7 @@ export class MessageAdapter {
     this._closed = true;
     this.disconnectListeners.forEach((listener) => listener());
     this.disconnectListeners.clear();
+    this.disconnect$.next();
   }
 
   private resubscribe() {
