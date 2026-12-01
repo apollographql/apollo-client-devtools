@@ -22,7 +22,7 @@ connectTabMessagePort(window).then((port) => {
     );
     const messagePortAdapter = createMessagePortMessageAdapter(clientPort);
 
-    messagePortAdapter.onDisconnect(() => portAdapter.disconnect());
+    messagePortAdapter.disconnected$.subscribe(() => portAdapter.disconnect());
     createMessageBridge(portAdapter, messagePortAdapter);
   });
 });
