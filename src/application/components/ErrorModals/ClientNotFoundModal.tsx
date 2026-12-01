@@ -28,7 +28,8 @@ export function ClientNotFoundModal({
         <Modal.Description>
           An Apollo Client instance was not found, either because an Apollo
           Client instance was never created, or because it could not be
-          discovered. You can often solve this issue by setting the{" "}
+          discovered. Apollo Client Devtools connects automatically as soon as a
+          client is created. You can often solve this issue by setting the{" "}
           <ConnectToDevToolsOptionLink /> in your <code>ApolloClient</code>{" "}
           instance to <code>true</code>.
         </Modal.Description>
