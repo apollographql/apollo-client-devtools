@@ -267,6 +267,16 @@ export const Explorer = ({
                 response,
               });
             },
+            error: (error: Error) => {
+              subscriptions.delete(currentOperationId);
+              postMessage({
+                name: isQueryOrMutation
+                  ? EXPLORER_RESPONSE
+                  : EXPLORER_SUBSCRIPTION_RESPONSE,
+                operationId: currentOperationId,
+                response: { error: { message: error.message } },
+              });
+            },
             complete: () => subscriptions.delete(currentOperationId),
           });
 
