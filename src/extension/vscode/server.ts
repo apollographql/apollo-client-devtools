@@ -36,21 +36,21 @@ export function runServer(
   messageAdapter.addListener((message) => {
     const { target } = message;
 
+    if (target?.type === "client" && !clients.has(target.clientId)) {
+      return messageAdapter.postMessage({
+        type: MessageType.PostMessageError,
+        sourceId: message.id,
+        error: serializeError(
+          new Error("Apollo Client is no longer connected")
+        ),
+      });
+    }
+
     if (message.type !== MessageType.RPCRequest || !target) {
       return;
     }
 
     if (target.type === "client") {
-      if (!clients.has(target.clientId)) {
-        return messageAdapter.postMessage({
-          type: MessageType.PostMessageError,
-          sourceId: message.id,
-          error: serializeError(
-            new Error("Apollo Client is no longer connected")
-          ),
-        });
-      }
-
       void handleRpcRequest(target.clientId, message).then((response) =>
         messageAdapter.postMessage(response)
       );
