@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent } from "react";
 import type { DevtoolsMessage, MessageType } from "@/extension/messages";
 import { panelMessageAdapter } from "@/extension/devtools/panelTransport";
+import { filterMessageType } from "@/extension/operators";
 
 export function useDevtoolsMessage<Type extends MessageType>(
   type: Type,
@@ -11,8 +12,12 @@ export function useDevtoolsMessage<Type extends MessageType>(
   const stableCallback = useEffectEvent(callback);
 
   useEffect(() => {
-    return panelMessageAdapter.on(type, (message: unknown) => {
-      stableCallback(message);
-    });
+    const subscription = panelMessageAdapter.messages$
+      .pipe(filterMessageType(type))
+      .subscribe((message: unknown) => {
+        stableCallback(message);
+      });
+
+    return () => subscription.unsubscribe();
   }, [type]);
 }
