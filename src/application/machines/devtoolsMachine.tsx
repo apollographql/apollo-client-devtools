@@ -21,7 +21,6 @@ type Events =
   | { type: "extensionInvalidated" }
   | { type: "initializePanel"; initialContext: Partial<DevtoolsMachineContext> }
   | { type: "port.changed"; port: number; listening: boolean }
-  | { type: "client.setCount"; count: number }
   | { type: "emit.store.didReset" }
   | ReconnectMachineEvents;
 
@@ -174,15 +173,6 @@ export const devtoolsMachine = setup({
     },
     connection: {
       initial: "disconnected",
-      on: {
-        "client.setCount": {
-          actions: [
-            assign({
-              registeredClients: ({ event }) => event.count,
-            }),
-          ],
-        },
-      },
       states: {
         connected: {
           entry: ["notifyConnected"],
