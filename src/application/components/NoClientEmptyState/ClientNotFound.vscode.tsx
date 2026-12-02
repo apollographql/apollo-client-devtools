@@ -2,32 +2,28 @@ import IconWarningSolid from "@apollo/icons/default/IconWarningSolid.svg";
 import { CodeBlock } from "../CodeBlock";
 import { Disclosure } from "../Disclosure";
 import { GitHubIssueLink } from "../GitHubIssueLink";
-import { Modal } from "../Modal";
 import { expectTypeOf } from "expect-type";
 import { Admonition } from "../Admonition";
 import { ExternalLink } from "../ExternalLink.vscode";
 
-expectTypeOf<typeof import("./ClientNotFoundModal.jsx")>().toMatchTypeOf<
-  typeof import("./ClientNotFoundModal.vscode.jsx")
+expectTypeOf<typeof import("./ClientNotFound.jsx")>().toMatchTypeOf<
+  typeof import("./ClientNotFound.vscode.jsx")
 >();
 
-interface ClientNotFoundModalProps {
-  open: boolean;
-  onRetry: () => void;
-}
-
-export function ClientNotFoundModal({ open }: ClientNotFoundModalProps) {
+export function ClientNotFound() {
   return (
-    <Modal open={open} size="xl">
-      <Modal.Header>
-        <Modal.Title>Waiting for connection from Apollo Client.</Modal.Title>
-        <Modal.Description>
+    <div className="mx-auto w-full max-w-3xl px-6 py-8">
+      <div className="flex flex-col gap-2">
+        <h1 className="text-heading dark:text-heading-dark text-xl font-medium font-heading">
+          Waiting for connection from Apollo Client.
+        </h1>
+        <p className="text-secondary dark:text-secondary-dark text-md">
           An Apollo Client instance has not connected to the VSCode DevTools
           extension yet, either because it was never created or because it was
           not registered.
-        </Modal.Description>
-      </Modal.Header>
-      <Modal.Body className="flex flex-col gap-4">
+        </p>
+      </div>
+      <div className="mt-4 flex flex-col gap-4">
         <p>
           To connect your client with the VSCode extension, use the following
           instructions.
@@ -273,7 +269,7 @@ globalThis.WebSocket = WebSocket;
             </Disclosure.Panel>
           </Disclosure>
         </div>
-      </Modal.Body>
-    </Modal>
+      </div>
+    </div>
   );
 }

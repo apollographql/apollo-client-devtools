@@ -1,11 +1,10 @@
 // Fix for TypeScript error. See https://github.com/statelyai/xstate/issues/5090#issuecomment-2493180191
 import "xstate/guards";
 import type { Actor, SnapshotFrom } from "xstate";
-import { setup, assign, not, sendTo, emit } from "xstate";
+import { setup, assign, not, emit } from "xstate";
 import { BannerAlert } from "../components/BannerAlert";
 import { createContext, useContext, useMemo } from "react";
 import { useSelector } from "@xstate/react";
-import type { ReconnectMachineEvents } from "./reconnectMachine";
 import { reconnectMachine } from "./reconnectMachine";
 import { clientCountActor } from "./clientCountActor";
 import type { ApolloClient } from "@apollo/client";
@@ -21,8 +20,7 @@ type Events =
   | { type: "extensionInvalidated" }
   | { type: "initializePanel"; initialContext: Partial<DevtoolsMachineContext> }
   | { type: "port.changed"; port: number; listening: boolean }
-  | { type: "emit.store.didReset" }
-  | ReconnectMachineEvents;
+  | { type: "emit.store.didReset" };
 
 export type DevToolsMachineEvents = Events;
 
@@ -53,7 +51,7 @@ export const devtoolsMachine = setup({
     notifyDisconnected: () => {
       BannerAlert.show({
         type: "loading",
-        content: "No client connected. Waiting for client to connect...",
+        content: "Waiting for client to connect...",
       });
     },
     notifyConnected: () => {
@@ -103,10 +101,6 @@ export const devtoolsMachine = setup({
     client: input.client,
   }),
   on: {
-    // forward reconnect events to child actor
-    "reconnect.*": {
-      actions: sendTo("reconnect", ({ event }) => event),
-    },
     // on an `emit.*` event, `emit` that event so it can be subscribed to from the app
     "emit.*": {
       actions: emit(({ event }) => {
@@ -235,6 +229,12 @@ export function useDevToolsSelector<T>(
     throw new Error("DevToolsMachineContext not found");
   }
   return useSelector(actor, selector, compare);
+}
+
+export function useIsClientDisconnected() {
+  return useDevToolsSelector(
+    (state) => state.value.connection === "disconnected"
+  );
 }
 
 export function useIsExtensionInvalidated() {

@@ -1,26 +1,11 @@
-import { useSelector } from "@xstate/react";
-import {
-  useDevToolsActorRef,
-  useDevToolsSelector,
-} from "../../machines/devtoolsMachine";
-import { ClientNotFoundModal } from "./ClientNotFoundModal";
+import { useDevToolsSelector } from "../../machines/devtoolsMachine";
 import { PortNotOpenModal } from "./PortNotOpenModal";
 import { UnknownErrorModal } from "./UnknownErrorModal";
 import { cloneElement } from "react";
 
 export function ErrorModals() {
-  const { send } = useDevToolsActorRef();
-
   const openPortNotOpenModal = useDevToolsSelector(
     (state) => state.context.listening === false
-  );
-
-  const reconnectActor = useDevToolsSelector(
-    (state) => state.children.reconnect
-  );
-  const openClientNotFoundModal = useSelector(
-    reconnectActor,
-    (state) => state?.status === "active" && state.value === "notFound"
   );
 
   const isErrorState = useDevToolsSelector(
@@ -28,11 +13,6 @@ export function ErrorModals() {
   );
   const modals = [
     <PortNotOpenModal key="portNotOpen" open={openPortNotOpenModal} />,
-    <ClientNotFoundModal
-      key="clientNotFound"
-      open={openClientNotFoundModal}
-      onRetry={() => send({ type: "reconnect.retry" })}
-    />,
     <UnknownErrorModal key="unknownError" open={isErrorState} />,
   ];
 
