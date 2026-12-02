@@ -1,5 +1,25 @@
 # Changelog
 
+## 4.27.0
+
+### Minor Changes
+
+- [#1919](https://github.com/apollographql/apollo-client-devtools/pull/1919) [`012dc33`](https://github.com/apollographql/apollo-client-devtools/commit/012dc33e69948d9787d184ceba78229451464e03) Thanks [@jerelmiller](https://github.com/jerelmiller)! - Improve the architecture of communication between content scripts and the devtools by creating ports for each connected client.
+
+- [#1924](https://github.com/apollographql/apollo-client-devtools/pull/1924) [`e2ba03c`](https://github.com/apollographql/apollo-client-devtools/commit/e2ba03c08f6e04ef12f4960f5d3da0f37e9a0c67) Thanks [@jerelmiller](https://github.com/jerelmiller)! - Show the suggestions in the tab rather than a modal.
+
+### Patch Changes
+
+- [#1920](https://github.com/apollographql/apollo-client-devtools/pull/1920) [`16a4b9c`](https://github.com/apollographql/apollo-client-devtools/commit/16a4b9cc4bd4d38c187a1039325a5294d8eddc4d) Thanks [@jerelmiller](https://github.com/jerelmiller)! - Ensure queries started by the explorer are terminated on the client when the query finishes fetching the query data.
+
+- [#1919](https://github.com/apollographql/apollo-client-devtools/pull/1919) [`012dc33`](https://github.com/apollographql/apollo-client-devtools/commit/012dc33e69948d9787d184ceba78229451464e03) Thanks [@jerelmiller](https://github.com/jerelmiller)! - Fix an issue where devtools might show a timeout error when no clients were connected.
+
+- [#1920](https://github.com/apollographql/apollo-client-devtools/pull/1920) [`16a4b9c`](https://github.com/apollographql/apollo-client-devtools/commit/16a4b9cc4bd4d38c187a1039325a5294d8eddc4d) Thanks [@jerelmiller](https://github.com/jerelmiller)! - Fix a memory leak that didn't clean up listeners for operations executed by the explorer tab.
+
+- [#1923](https://github.com/apollographql/apollo-client-devtools/pull/1923) [`acf8f21`](https://github.com/apollographql/apollo-client-devtools/commit/acf8f212deddd811d210a20f92834ef35c40a5dc) Thanks [@jerelmiller](https://github.com/jerelmiller)! - Fix an issue where the devtools would disconnect from the client after in-app navigation using `history.pushState`/`replaceState`, or after navigating back to a page restored from the back/forward cache.
+
+- [#1924](https://github.com/apollographql/apollo-client-devtools/pull/1924) [`e2ba03c`](https://github.com/apollographql/apollo-client-devtools/commit/e2ba03c08f6e04ef12f4960f5d3da0f37e9a0c67) Thanks [@jerelmiller](https://github.com/jerelmiller)! - Fix outdated suggestions when the client is not found.
+
 ## 4.26.8
 
 ### Patch Changes
