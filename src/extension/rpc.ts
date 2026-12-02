@@ -307,7 +307,20 @@ export function createRpcHandler(adapter: MessageAdapter) {
         takeUntilAborted(options.signal),
         finalize(() => listeners.delete(name))
       )
-      .subscribe((response) => adapter.postMessage(response));
+      .subscribe((response) => {
+        try {
+          adapter.postMessage(response);
+        } catch (e) {
+          if (options.signal?.aborted) return;
+
+          adapter.postMessage({
+            type: MessageType.RPCResponse,
+            target: response.target,
+            sourceId: response.sourceId,
+            error: serializeError(e),
+          });
+        }
+      });
 
     return () => subscription.unsubscribe();
   };

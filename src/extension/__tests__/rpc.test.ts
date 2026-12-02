@@ -1,3 +1,4 @@
+import { config } from "rxjs";
 import type { TestSource } from "@/testUtils/createTestSource";
 import { createTestSource } from "@/testUtils/createTestSource";
 import type { ApolloClientInfo } from "../../types";
@@ -142,6 +143,34 @@ test("rejects when async handler rejects", async () => {
   await expect(client.request("getClient")).rejects.toEqual(
     new Error("Could not get client")
   );
+});
+
+test("rejects with the error thrown when posting a successful RPC response", async () => {
+  const handlerSource = createTestSource();
+  const clientSource = createTestSource();
+  createBridge(clientSource, handlerSource);
+
+  const client = createRpcClient(new MessageAdapter(clientSource));
+  const handle = createRpcHandler(new MessageAdapter(handlerSource));
+  const error = new TypeError("Could not serialize RPC response");
+
+  handle("getClient", defaultGetClient);
+  handlerSource.postMessage.mockImplementationOnce(() => {
+    throw error;
+  });
+
+  const previousOnUnhandledError = config.onUnhandledError;
+  const onUnhandledError = jest.fn();
+  config.onUnhandledError = onUnhandledError;
+
+  try {
+    await expect(
+      client.withTimeout(100).request("getClient")
+    ).rejects.toEqual(error);
+    expect(onUnhandledError).not.toHaveBeenCalled();
+  } finally {
+    config.onUnhandledError = previousOnUnhandledError;
+  }
 });
 
 test("does not respond when signal aborts before async handler resolves", async () => {
