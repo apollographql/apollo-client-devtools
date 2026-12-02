@@ -107,7 +107,8 @@ function connectClient(client: ApolloClient) {
     const subscription = handler.executeOperation(request).subscribe({
       next: push,
       complete: close,
-      error: close,
+      error: (error) =>
+        push({ error: { message: error.message, stack: error.stack } }),
     });
 
     return () => subscription.unsubscribe();
