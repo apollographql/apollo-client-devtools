@@ -25,11 +25,12 @@ function withRpcClient(id?: string): RpcClient {
     rpcClient = rpcClient.withClientId(id);
   }
 
-  return {
-    ...rpcClient,
-    request: (async (...args) => {
+  function withInvalidatedHandling<TArgs extends any[], TReturn>(
+    cb: (...args: TArgs) => Promise<TReturn>
+  ): (...args: TArgs) => Promise<TReturn> {
+    return async (...args: TArgs) => {
       try {
-        return await rpcClient.request(...args);
+        return await cb(...args);
       } catch (e) {
         if (isExtensionInvalidatedError(e)) {
           throw new GraphQLError(e.message, {
@@ -41,7 +42,17 @@ function withRpcClient(id?: string): RpcClient {
           throw e;
         }
       }
-    }) as typeof rpcClient.request,
+    };
+  }
+
+  return {
+    ...rpcClient,
+    aggregate: withInvalidatedHandling((...args) =>
+      rpcClient.aggregate(...args)
+    ) as typeof rpcClient.aggregate,
+    request: withInvalidatedHandling((...args) =>
+      rpcClient.request(...args)
+    ) as typeof rpcClient.request,
   };
 }
 
