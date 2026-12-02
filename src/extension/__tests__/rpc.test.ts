@@ -164,13 +164,31 @@ test("rejects with the error thrown when posting a successful RPC response", asy
   config.onUnhandledError = onUnhandledError;
 
   try {
-    await expect(
-      client.withTimeout(100).request("getClient")
-    ).rejects.toEqual(error);
+    await expect(client.withTimeout(100).request("getClient")).rejects.toEqual(
+      error
+    );
     expect(onUnhandledError).not.toHaveBeenCalled();
   } finally {
     config.onUnhandledError = previousOnUnhandledError;
   }
+});
+
+test("does not register a handler when its signal is already aborted", () => {
+  const source = createTestSource();
+  const handle = createRpcHandler(new MessageAdapter(source));
+  const handler = jest.fn(defaultGetClient);
+
+  handle("getClient", handler, { signal: AbortSignal.abort() });
+
+  source.simulateDevtoolsMessage({
+    type: MessageType.RPCRequest,
+    id: createId(),
+    name: "getClient",
+    params: [],
+  });
+
+  expect(handler).not.toHaveBeenCalled();
+  expect(() => handle("getClient", defaultGetClient)).not.toThrow();
 });
 
 test("does not respond when signal aborts before async handler resolves", async () => {

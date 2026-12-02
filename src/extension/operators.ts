@@ -7,6 +7,7 @@ import {
   map,
   merge,
   NEVER,
+  of,
   takeUntil,
   tap,
 } from "rxjs";
@@ -33,7 +34,11 @@ export function filterMessageType<const TMessageType extends MessageType>(
 }
 
 export function fromAbortSignal(signal: AbortSignal | undefined) {
-  return signal ? fromEvent(signal, "abort") : NEVER;
+  if (!signal) return NEVER;
+
+  return defer(() =>
+    signal.aborted ? of(undefined) : fromEvent(signal, "abort")
+  );
 }
 
 export function takeUntilAborted<T>(signal: AbortSignal | undefined) {
