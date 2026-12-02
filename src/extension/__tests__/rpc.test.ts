@@ -1294,7 +1294,7 @@ test("can start a new stream after a previous stream terminates", async () => {
   });
 });
 
-test("closes the stream and keeps handling new streams when the handler throws", async () => {
+test("errors the stream and keeps handling new streams when the handler throws", async () => {
   const handlerSource = createTestSource();
   const clientSource = createTestSource();
   createBridge(clientSource, handlerSource);
@@ -1314,10 +1314,7 @@ test("closes the stream and keeps handling new streams when the handler throws",
 
   const reader1 = client.stream("testStream", "1").getReader();
 
-  await expect(reader1.read()).resolves.toEqual({
-    value: undefined,
-    done: true,
-  });
+  await expect(reader1.read()).rejects.toThrow(new Error("Oops"));
 
   const reader2 = client.stream("testStream", "2").getReader();
 

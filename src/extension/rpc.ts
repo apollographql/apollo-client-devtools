@@ -28,7 +28,6 @@ import type { Subscription } from "rxjs";
 import {
   catchError,
   defer,
-  EMPTY,
   endWith,
   filter,
   finalize,
@@ -45,6 +44,7 @@ import {
   timeout,
 } from "rxjs";
 import { getAbortError } from "./errors";
+import type { SerializedErrorLike } from "./errors";
 import {
   filterMessageType,
   sendWith,
@@ -126,6 +126,7 @@ export interface RPCTerminateStreamMessage {
   type: MessageType.RPCTerminateStream;
   target?: MessageTarget;
   streamId: string;
+  error?: SerializedErrorLike;
 }
 
 export interface RPCStreamChunkMessage<Value = unknown> {
@@ -230,6 +231,14 @@ export function createRpcClient(adapter: MessageAdapter): RpcClient {
           MessageType.RPCTerminateStream
         ),
         filter((message) => message.streamId === streamId),
+        tap((message) => {
+          if (
+            message.type === MessageType.RPCTerminateStream &&
+            message.error
+          ) {
+            throw deserializeError(message.error);
+          }
+        }),
         takeWhile((message) => message.type === MessageType.RPCStreamChunk),
         map((message) => message.value as SafeAny)
       );
@@ -415,11 +424,17 @@ export function createRpcStreamHandler(adapter: MessageAdapter) {
                 value,
               })
             ),
-            catchError(() => EMPTY),
             endWith<RPCStreamChunkMessage | RPCTerminateStreamMessage>({
               type: MessageType.RPCTerminateStream,
               streamId,
             }),
+            catchError((error) =>
+              of<RPCTerminateStreamMessage>({
+                type: MessageType.RPCTerminateStream,
+                streamId,
+                error: serializeError(error),
+              })
+            ),
             takeUntil(stop$)
           );
         }),
