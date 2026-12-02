@@ -6,7 +6,6 @@ import { Slot } from "@wry/context";
 import * as manifest from "../chrome/manifest.json";
 const { version: devtoolsVersion } = manifest;
 import type { ApolloClient, ApolloClientInfo } from "@/types";
-import { createActor } from "../actor";
 import { createMessagePortMessageAdapter } from "../messageAdapters";
 import {
   createTabMessagePort,
@@ -18,7 +17,6 @@ import {
   createRpcStreamHandler,
 } from "../rpc";
 import { loadErrorCodes } from "./loadErrorCodes";
-import { handleExplorerRequests } from "./handleExplorerRequests";
 import type { ClientHandler } from "./clientHandler";
 import type { Cache } from "@/application/types/scalars";
 import { createHandler } from "./helpers";
@@ -97,7 +95,6 @@ function connectClient(client: ApolloClient) {
     createClientMessagePort(tabPort, handler.id),
     { jsonSerialize: true }
   );
-  const actor = createActor(adapter);
   const handleRpc = createRpcHandler(adapter);
   const handleRpcStream = createRpcStreamHandler(adapter);
 
@@ -106,7 +103,16 @@ function connectClient(client: ApolloClient) {
   loadErrorCodes(tabRpcClient, client.version);
   watchForClientTermination(client, () => adapter.disconnect());
 
-  handleExplorerRequests(actor, () => handler);
+  handleRpcStream("executeOperation", ({ push, close }, request) => {
+    const subscription = handler.executeOperation(request).subscribe({
+      next: push,
+      complete: close,
+      error: (error) =>
+        push({ error: { message: error.message, stack: error.stack } }),
+    });
+
+    return () => subscription.unsubscribe();
+  });
 
   handleRpc("getClient", () => getClientInfo(client, handler));
   handleRpc("getCache", () => client.cache.extract(true));

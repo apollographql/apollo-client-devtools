@@ -5,7 +5,6 @@ import type { RPCRequest, RPCRequestMessage, RPCResponseMessage } from "../rpc";
 import { createRpcClient, createRpcHandler } from "../rpc";
 import { MessageType } from "../messages";
 import { serializeError } from "../errorSerialization";
-import type { Actor } from "../actor";
 import { createActor } from "../actor";
 import type { ApolloClientInfo } from "../../types";
 import allErrorCodes from "../../../all-clients/errorcodes.json";
@@ -25,32 +24,41 @@ export function runServer(
     string,
     {
       rpcClient: ReturnType<typeof createRpcClient>;
-      actor: Actor;
+      adapter: MessageAdapter;
       info: ApolloClientInfo;
     }
   >();
 
   const messageAdapter = adapter as MessageAdapter;
-  const vscodeActor = createActor(messageAdapter);
 
   messageAdapter.addListener((message) => {
     const { target } = message;
+
+    if (target?.type === "client" && !clients.has(target.clientId)) {
+      return messageAdapter.postMessage({
+        type: MessageType.PostMessageError,
+        sourceId: message.id,
+        error: serializeError(
+          new Error("Apollo Client is no longer connected")
+        ),
+      });
+    }
+
+    if (
+      message.type === MessageType.RPCStartStream ||
+      message.type === MessageType.RPCTerminateStream
+    ) {
+      if (target?.type === "client") {
+        clients.get(target.clientId)!.adapter.postMessage(message);
+      }
+      return;
+    }
 
     if (message.type !== MessageType.RPCRequest || !target) {
       return;
     }
 
     if (target.type === "client") {
-      if (!clients.has(target.clientId)) {
-        return messageAdapter.postMessage({
-          type: MessageType.PostMessageError,
-          sourceId: message.id,
-          error: serializeError(
-            new Error("Apollo Client is no longer connected")
-          ),
-        });
-      }
-
       void handleRpcRequest(target.clientId, message).then((response) =>
         messageAdapter.postMessage(response)
       );
@@ -105,7 +113,7 @@ export function runServer(
       id = message.payload.id;
       clients.set(id, {
         info: message.payload,
-        actor: wsActor,
+        adapter: wsAdapter,
         rpcClient: wsRpcClient,
       });
       messageAdapter.postMessage({
@@ -113,8 +121,13 @@ export function runServer(
         clientId: id,
       });
     });
-    wsActor.on("explorerResponse", (message) => {
-      vscodeActor.send(message);
+    wsAdapter.addListener((message) => {
+      if (
+        message.type === MessageType.RPCStreamChunk ||
+        message.type === MessageType.RPCTerminateStream
+      ) {
+        messageAdapter.postMessage(message);
+      }
     });
     wsRpcHandler("getErrorCodes", (version) => {
       if (version in allErrorCodes.byVersion) {
@@ -131,20 +144,6 @@ export function runServer(
       }
     });
   });
-
-  vscodeActor.on("explorerRequest", (message) => {
-    const { clientId } = message.payload;
-    const client = clients.get(clientId);
-    if (!client) {
-      throw new Error("Could not find selected client");
-    }
-    client.actor.send(message);
-  });
-  vscodeActor.on("explorerSubscriptionTermination", () => {
-    for (const client of clients.values()) {
-      client.actor.send({ type: "explorerSubscriptionTermination" });
-    }
-  });
 }
 
 function createSocketMessageAdapter(ws: WebSocket): MessageAdapter {
@@ -157,6 +156,9 @@ function createSocketMessageAdapter(ws: WebSocket): MessageAdapter {
     },
     postMessage(message) {
       ws.send(JSON.stringify(message));
+    },
+    disconnect() {
+      ws.close();
     },
   });
 }

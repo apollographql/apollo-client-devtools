@@ -7,7 +7,9 @@ import {
   useEffectEvent,
   useCallback,
 } from "react";
-import { Observable, gql } from "@apollo/client";
+import { gql } from "@apollo/client";
+import type { Subscription } from "rxjs";
+import { catchError, defer, finalize, from, of } from "rxjs";
 import { useReactiveVar } from "@apollo/client/react";
 import type { IntrospectionQuery } from "graphql";
 import { getIntrospectionQuery } from "graphql/utilities";
@@ -36,10 +38,8 @@ import {
 } from "./postMessageAuthHelpers";
 import { GraphRefModal } from "./GraphRefModal";
 import { Button } from "../Button";
-import { getPanelActor } from "../../../extension/devtools/panelActor";
+import { getRpcClient } from "../../../extension/devtools/panelRpcClient";
 import type { JSONObject } from "../../types/json";
-
-const panelWindow = getPanelActor();
 
 export enum FetchPolicy {
   NoCache = "no-cache",
@@ -51,64 +51,28 @@ function executeOperation({
   operationName,
   variables,
   fetchPolicy,
-  isSubscription,
   clientId,
 }: {
   operation: string;
   operationName?: string;
   variables?: JSONObject;
   fetchPolicy: FetchPolicy;
-  isSubscription?: boolean;
   clientId: string;
 }) {
-  return new Observable<ExplorerResponse>((observer) => {
-    panelWindow.send(
-      {
-        type: "explorerRequest",
-        payload: {
-          clientId,
-          operation: gql(operation),
-          operationName,
-          variables,
-          fetchPolicy,
-        },
-      },
-      { type: "client", clientId }
-    );
+  return defer(() => {
+    const controller = new AbortController();
 
-    const removeListener = panelWindow.on("explorerResponse", (message) => {
-      const { payload } = message;
+    const stream: AsyncIterable<ExplorerResponse> = getRpcClient()
+      .withClientId(clientId)
+      .withSignal(controller.signal)
+      .stream("executeOperation", {
+        operation: gql(operation),
+        operationName,
+        variables,
+        fetchPolicy,
+      });
 
-      if (payload.operationName !== operationName) {
-        return;
-      }
-
-      observer.next(payload.response);
-
-      if (isSubscription) {
-        const checkForSubscriptionTermination = (event: MessageEvent) => {
-          if (event.data.name.startsWith(EXPLORER_SUBSCRIPTION_TERMINATION)) {
-            panelWindow.send(
-              { type: "explorerSubscriptionTermination" },
-              { type: "client", clientId }
-            );
-            observer.complete();
-            window.removeEventListener(
-              "message",
-              checkForSubscriptionTermination
-            );
-            removeListener();
-          }
-        };
-
-        window.addEventListener("message", checkForSubscriptionTermination);
-      } else {
-        observer.complete();
-        // Queries and Mutation can be closed after a single response comes back,
-        // but we need to listen until we are told to stop for Subscriptions
-        removeListener();
-      }
-    });
+    return from(stream).pipe(finalize(() => controller.abort()));
   });
 }
 
@@ -151,6 +115,7 @@ export const Explorer = ({
   const [queryCache, setQueryCache] = useState<FetchPolicy>(
     FetchPolicy.NoCache
   );
+  const getQueryCache = useEffectEvent(() => queryCache);
 
   const postMessage = useCallback((message: OutgoingMessageEvent) => {
     iframeRef.current.promise.then((embeddedExplorerIFrame) => {
@@ -220,7 +185,6 @@ export const Explorer = ({
       operation: getIntrospectionQuery(),
       operationName: "IntrospectionQuery",
       variables: undefined,
-      isSubscription: false,
       fetchPolicy: FetchPolicy.NoCache,
     });
 
@@ -257,6 +221,9 @@ export const Explorer = ({
           });
         }
       },
+      error: (error: Error) => {
+        postMessage({ name: SCHEMA_ERROR, error: error.message });
+      },
     });
   });
 
@@ -270,37 +237,56 @@ export const Explorer = ({
 
   useEffect(() => {
     if (clientId) {
+      const subscriptions = new Map<string, Subscription>();
+
       const onPostMessageReceived = (event: IncomingMessageEvent) => {
+        if (event.data.name === EXPLORER_SUBSCRIPTION_TERMINATION) {
+          subscriptions.get(event.data.operationId)?.unsubscribe();
+          subscriptions.delete(event.data.operationId);
+          return;
+        }
+
         const isQueryOrMutation = event.data.name === EXPLORER_REQUEST;
         const isSubscription =
           event.data.name === EXPLORER_SUBSCRIPTION_REQUEST;
         if ((isQueryOrMutation || isSubscription) && event.data.operation) {
-          const observer = executeOperation({
+          const currentOperationId = event.data.operationId;
+          const subscription = executeOperation({
             clientId,
             operation: event.data.operation,
             operationName: event.data.operationName,
             variables: event.data.variables ?? undefined,
-            fetchPolicy: queryCache,
-            isSubscription,
-          });
-          const currentOperationId = event.data.operationId;
-
-          observer.subscribe((response) => {
-            postMessage({
-              name: isQueryOrMutation
-                ? EXPLORER_RESPONSE
-                : EXPLORER_SUBSCRIPTION_RESPONSE,
-              operationId: currentOperationId,
-              response,
+            fetchPolicy: getQueryCache(),
+          })
+            .pipe(
+              catchError((error) => of({ error: { message: error.message } }))
+            )
+            .subscribe({
+              next: (response) => {
+                postMessage({
+                  name: isQueryOrMutation
+                    ? EXPLORER_RESPONSE
+                    : EXPLORER_SUBSCRIPTION_RESPONSE,
+                  operationId: currentOperationId,
+                  response,
+                });
+              },
+              complete: () => subscriptions.delete(currentOperationId),
             });
-          });
+
+          if (!subscription.closed) {
+            subscriptions.set(currentOperationId, subscription);
+          }
         }
       };
       window.addEventListener("message", onPostMessageReceived);
 
-      return () => window.removeEventListener("message", onPostMessageReceived);
+      return () => {
+        window.removeEventListener("message", onPostMessageReceived);
+        subscriptions.forEach((subscription) => subscription.unsubscribe());
+      };
     }
-  }, [clientId, queryCache, postMessage]);
+  }, [clientId, postMessage]);
 
   const embedIframeSrcString = useMemo(
     () =>

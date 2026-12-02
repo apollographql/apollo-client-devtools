@@ -10,7 +10,7 @@ import type {
 // Observable exports, as we don't want Apollo Client and its dependencies
 // to be loaded into each browser tab, when this hook triggered.
 import type ZenObservable from "zen-observable";
-import { catchError, map, Observable, of } from "rxjs";
+import { catchError, map, Observable, of, take } from "rxjs";
 import { type ApolloClient } from "@apollo/client-3";
 import type { FetchPolicy } from "../clientHandler";
 import { ClientHandler } from "../clientHandler";
@@ -23,7 +23,7 @@ import type {
 import { pick } from "@/application/utilities/pick";
 import { getPrivateAccess } from "@/privateAccess";
 import type { OperationVariables } from "@apollo/client";
-import type { EmbeddedExplorerResponse, ExplorerResponse } from "@/types";
+import type { EmbeddedExplorerResponse } from "@/types";
 import type { JSONObject } from "@/application/types/json";
 
 // inlined to prevent a direct dependency on AC3 from `@apollo/client-devtools-vscode`
@@ -35,7 +35,7 @@ export class ClientV3Handler extends ClientHandler<ApolloClient<any>> {
   protected async executeMutation(options: {
     mutation: DocumentNode;
     variables: JSONObject | undefined;
-  }): Promise<ExplorerResponse["response"]> {
+  }): Promise<EmbeddedExplorerResponse> {
     try {
       const result = await this.client.mutate(options);
 
@@ -72,8 +72,11 @@ export class ClientV3Handler extends ClientHandler<ApolloClient<any>> {
     query: DocumentNode;
     variables: JSONObject | undefined;
     fetchPolicy: FetchPolicy;
-  }): Observable<ExplorerResponse["response"]> {
+  }): Observable<EmbeddedExplorerResponse> {
+    // v3 doesn't expose when a deferred query has received its final chunk, so
+    // @defer only returns the initial chunk.
     return toRxjsObservable(this.client.watchQuery(options)).pipe(
+      take(1),
       map(toExplorerResponse),
       catchError((error: ApolloError) => of(getErrorProperties(error)))
     );

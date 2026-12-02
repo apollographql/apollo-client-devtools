@@ -1,5 +1,12 @@
 import type { JSONObject } from "../application/types/json";
-import type { ApolloClientInfo, ErrorCodes, NoInfer, SafeAny } from "@/types";
+import type {
+  ApolloClientInfo,
+  EmbeddedExplorerResponse,
+  ErrorCodes,
+  ExplorerRequest,
+  NoInfer,
+  SafeAny,
+} from "@/types";
 import { createId } from "../utils/createId";
 import { RPC_MESSAGE_TIMEOUT } from "./errorMessages";
 import { deserializeError, serializeError } from "./errorSerialization";
@@ -32,6 +39,7 @@ export type RPCRequest = {
 
 export interface RPCStream {
   cacheWrite(): CacheWrite;
+  executeOperation(request: ExplorerRequest): EmbeddedExplorerResponse;
 }
 
 export interface RpcClient {
@@ -406,14 +414,22 @@ export function createRpcStreamHandler(adapter: MessageAdapter) {
 
   // In case messages in the stream get pushed very fast, we want to keep the
   // source app fast so we process the messages async
-  const messageQueue: RPCStreamChunkMessage[] = [];
+  const messageQueue: Array<RPCStreamChunkMessage | RPCTerminateStreamMessage> =
+    [];
+  const schedule =
+    typeof requestIdleCallback === "function"
+      ? requestIdleCallback
+      : setTimeout;
+  let scheduled = false;
 
   function processQueue() {
-    if (!messageQueue.length) {
+    if (scheduled || !messageQueue.length) {
       return;
     }
 
-    requestIdleCallback(() => {
+    scheduled = true;
+    schedule(() => {
+      scheduled = false;
       const message = messageQueue.shift();
 
       if (message) {
@@ -424,7 +440,9 @@ export function createRpcStreamHandler(adapter: MessageAdapter) {
     });
   }
 
-  function postMessage(message: RPCStreamChunkMessage) {
+  function postMessage(
+    message: RPCStreamChunkMessage | RPCTerminateStreamMessage
+  ) {
     messageQueue.push(message);
     processQueue();
   }
@@ -486,7 +504,7 @@ export function createRpcStreamHandler(adapter: MessageAdapter) {
           }
 
           cleanupFnsByStreamId.get(streamId)?.();
-          adapter.postMessage({
+          postMessage({
             type: MessageType.RPCTerminateStream,
             streamId,
           });

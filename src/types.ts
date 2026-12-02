@@ -1,12 +1,19 @@
-import type { ApolloClient as ApolloClient4 } from "@apollo/client";
+import type {
+  ApolloClient as ApolloClient4,
+  DocumentNode,
+  FetchPolicy,
+} from "@apollo/client";
 import type { ApolloClient as ApolloClient3 } from "@apollo/client-3";
 import type { ExplorerResponse as EmbeddedExplorerResponse } from "./application/components/Explorer/postMessageHelpers";
+import type { JSONObject } from "./application/types/json";
 
 export type ApolloClient = ApolloClient3<any> | ApolloClient4;
 
-export interface ExplorerResponse {
+export interface ExplorerRequest {
+  operation: DocumentNode;
   operationName: string | undefined;
-  response: EmbeddedExplorerResponse;
+  variables: JSONObject | undefined;
+  fetchPolicy: FetchPolicy;
 }
 
 export { EmbeddedExplorerResponse };

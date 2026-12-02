@@ -8,10 +8,9 @@ import { getPrivateAccess } from "@/privateAccess";
 import { createId } from "../../utils/createId";
 import type { MutationV3Details, QueryV3Details } from "./v3/types";
 import type { MutationV4Details, QueryV4Details } from "./v4/types";
-import type { ActorMessage } from "../actor";
-import type { EmbeddedExplorerResponse, ExplorerResponse } from "@/types";
+import type { EmbeddedExplorerResponse, ExplorerRequest } from "@/types";
 import type { Observable } from "rxjs";
-import { EMPTY, from, map } from "rxjs";
+import { EMPTY, from } from "rxjs";
 import {
   filterDocumentForOperation,
   unmaskFragmentSpreads,
@@ -23,10 +22,6 @@ import { getOperationDefinition } from "@/utils/getOperationDefinition";
 export type IDv3 = string & { __version?: "v3" };
 export type IDv4 = string & { __version?: "v4" };
 
-type ExplorerRequest = Extract<
-  ActorMessage,
-  { type: "explorerRequest" }
->["payload"];
 export type FetchPolicy = ExplorerRequest["fetchPolicy"];
 
 export abstract class ClientHandler<
@@ -48,7 +43,9 @@ export abstract class ClientHandler<
     return this.client as unknown as TClient;
   }
 
-  executeOperation(payload: ExplorerRequest): Observable<ExplorerResponse> {
+  executeOperation(
+    payload: ExplorerRequest
+  ): Observable<EmbeddedExplorerResponse> {
     const { operation, operationName, variables } = payload;
     const document = filterDocumentForOperation(operation, operationName);
     const definition = getOperationDefinition(document);
@@ -68,30 +65,26 @@ export abstract class ClientHandler<
             ? unmaskFragmentSpreads(document)
             : document,
           fetchPolicy: "no-cache",
-        }).then((response) => ({ operationName, response }))
+        })
       );
     }
 
     if (definition.operation === OperationTypeNode.MUTATION) {
-      return from(
-        this.executeMutation({ mutation: document, variables }).then(
-          (response) => ({ operationName, response })
-        )
-      );
+      return from(this.executeMutation({ mutation: document, variables }));
     }
 
     if (definition.operation === OperationTypeNode.SUBSCRIPTION) {
       return this.executeSubscription({
         subscription: document,
         variables,
-      }).pipe(map((response) => ({ operationName, response })));
+      });
     }
 
     return this.watchQuery({
       query: document,
       variables,
       fetchPolicy: payload.fetchPolicy,
-    }).pipe(map((response) => ({ operationName, response })));
+    });
   }
 
   protected abstract executeQuery(options: {
