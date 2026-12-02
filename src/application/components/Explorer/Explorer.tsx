@@ -9,7 +9,7 @@ import {
 } from "react";
 import { gql } from "@apollo/client";
 import type { Subscription } from "rxjs";
-import { defer, finalize, from } from "rxjs";
+import { catchError, defer, finalize, from, of } from "rxjs";
 import { useReactiveVar } from "@apollo/client/react";
 import type { IntrospectionQuery } from "graphql";
 import { getIntrospectionQuery } from "graphql/utilities";
@@ -257,28 +257,22 @@ export const Explorer = ({
             operationName: event.data.operationName,
             variables: event.data.variables ?? undefined,
             fetchPolicy: getQueryCache(),
-          }).subscribe({
-            next: (response) => {
-              postMessage({
-                name: isQueryOrMutation
-                  ? EXPLORER_RESPONSE
-                  : EXPLORER_SUBSCRIPTION_RESPONSE,
-                operationId: currentOperationId,
-                response,
-              });
-            },
-            error: (error: Error) => {
-              subscriptions.delete(currentOperationId);
-              postMessage({
-                name: isQueryOrMutation
-                  ? EXPLORER_RESPONSE
-                  : EXPLORER_SUBSCRIPTION_RESPONSE,
-                operationId: currentOperationId,
-                response: { error: { message: error.message } },
-              });
-            },
-            complete: () => subscriptions.delete(currentOperationId),
-          });
+          })
+            .pipe(
+              catchError((error) => of({ error: { message: error.message } }))
+            )
+            .subscribe({
+              next: (response) => {
+                postMessage({
+                  name: isQueryOrMutation
+                    ? EXPLORER_RESPONSE
+                    : EXPLORER_SUBSCRIPTION_RESPONSE,
+                  operationId: currentOperationId,
+                  response,
+                });
+              },
+              complete: () => subscriptions.delete(currentOperationId),
+            });
 
           if (!subscription.closed) {
             subscriptions.set(currentOperationId, subscription);
