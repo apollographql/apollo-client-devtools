@@ -3,3 +3,11 @@ export interface SerializedErrorLike {
   message: string;
   stack?: string;
 }
+
+export function getAbortError(signal: AbortSignal) {
+  const { reason } = signal;
+
+  return reason instanceof DOMException
+    ? reason
+    : new DOMException(reason, "AbortError");
+}

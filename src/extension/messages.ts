@@ -91,6 +91,13 @@ export function isDevtoolsMessage(
   );
 }
 
+export function isMessageType<TMessageType extends MessageType>(
+  message: ApolloClientDevtoolsMessage,
+  type: TMessageType
+): message is Extract<ApolloClientDevtoolsMessage, { type: TMessageType }> {
+  return message.type === type;
+}
+
 export function createDevtoolsMessage(
   message: DevtoolsMessage & {
     id?: string;

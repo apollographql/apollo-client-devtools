@@ -7,6 +7,16 @@ import {
 import type { ApolloClientDevtoolsMessage, DevtoolsMessage } from "./messages";
 import { serializeError } from "./errorSerialization";
 import { wrapMessagePort } from "./messagePort";
+import { filterMessageType } from "./operators";
+import {
+  Observable,
+  ReplaySubject,
+  share,
+  startWith,
+  Subject,
+  switchMap,
+  takeUntil,
+} from "rxjs";
 
 type MessageListener = (message: unknown) => void;
 
@@ -21,73 +31,41 @@ interface MessageAdapterOptions extends MessageAdapterSource {
   jsonSerialize?: boolean;
 }
 
-function reportListenerError(error: unknown) {
-  if (typeof reportError === "function") {
-    reportError(error);
-  } else {
-    queueMicrotask(() => {
-      throw error;
-    });
-  }
-}
-
 export class MessageAdapter {
-  private listeners = new Set<(message: ApolloClientDevtoolsMessage) => void>();
-  private disconnectListeners = new Set<() => void>();
   private source: MessageAdapterSource;
-  private unsubscribe: (() => void) | undefined;
 
   private jsonSerialize: boolean;
 
   private _closed = false;
 
+  private reconnect$ = new Subject<void>();
+  private disconnect$ = new ReplaySubject<void>();
+
+  readonly disconnected$ = this.disconnect$.asObservable();
+  readonly messages$ = this.reconnect$.pipe(
+    startWith(undefined),
+    switchMap(() => {
+      return new Observable<ApolloClientDevtoolsMessage>((observer) => {
+        return this.source.addListener((message) => {
+          if (isDevtoolsMessage(message)) {
+            observer.next(message);
+          }
+        });
+      });
+    }),
+    takeUntil(this.disconnect$),
+    share()
+  );
+
   constructor({ jsonSerialize = false, ...source }: MessageAdapterOptions) {
     this.source = source;
     this.jsonSerialize = jsonSerialize;
-    this.handleMessage = this.handleMessage.bind(this);
 
-    this.source.connect?.call(this, () => this.resubscribe());
+    this.source.connect?.call(this, () => this.reconnect$.next());
   }
 
   get closed() {
     return this._closed;
-  }
-
-  addListener(listener: (message: ApolloClientDevtoolsMessage) => void) {
-    if (this.closed) return () => {};
-
-    if (!this.listeners.size) {
-      this.unsubscribe = this.source.addListener(this.handleMessage);
-    }
-
-    this.listeners.add(listener);
-
-    return () => {
-      this.listeners.delete(listener);
-
-      if (this.listeners.size === 0) {
-        this.unsubscribe?.();
-        this.unsubscribe = undefined;
-      }
-    };
-  }
-
-  on<TMessageType extends MessageType>(
-    type: TMessageType,
-    listener: (
-      message: Extract<ApolloClientDevtoolsMessage, { type: TMessageType }>
-    ) => void
-  ) {
-    return this.addListener((message) => {
-      if (message.type === type) {
-        listener(
-          message as Extract<
-            ApolloClientDevtoolsMessage,
-            { type: TMessageType }
-          >
-        );
-      }
-    });
   }
 
   postMessage(message: DevtoolsMessage) {
@@ -110,44 +88,12 @@ export class MessageAdapter {
     );
   }
 
-  onDisconnect(listener: () => void) {
-    if (this.closed) return () => {};
-
-    this.disconnectListeners.add(listener);
-
-    return () => {
-      this.disconnectListeners.delete(listener);
-    };
-  }
-
   disconnect() {
     if (this.closed) return;
 
-    this.unsubscribe?.();
-    this.listeners.clear();
     this.source.disconnect?.call(this);
     this._closed = true;
-    this.disconnectListeners.forEach((listener) => listener());
-    this.disconnectListeners.clear();
-  }
-
-  private resubscribe() {
-    if (this.closed || !this.unsubscribe) return;
-
-    this.unsubscribe();
-    this.unsubscribe = this.source.addListener(this.handleMessage);
-  }
-
-  private handleMessage(message: unknown) {
-    if (!isDevtoolsMessage(message)) return;
-
-    this.listeners.forEach((listener) => {
-      try {
-        listener(message);
-      } catch (e) {
-        reportListenerError(e);
-      }
-    });
+    this.disconnect$.next();
   }
 }
 
@@ -235,7 +181,9 @@ export function createMessagePortMessageAdapter(
       port.postMessage(message);
     },
     connect() {
-      this.on(MessageType.CloseMessagePort, () => this.disconnect());
+      this.messages$
+        .pipe(filterMessageType(MessageType.CloseMessagePort))
+        .subscribe(() => this.disconnect());
     },
     disconnect() {
       this.postMessage({ type: MessageType.CloseMessagePort });
@@ -289,17 +237,17 @@ export function createMessageBridge(
   adapter1: MessageAdapter,
   adapter2: MessageAdapter
 ) {
-  const removeListener1 = forward(adapter1, adapter2);
-  const removeListener2 = forward(adapter2, adapter1);
+  const subscription1 = forward(adapter1, adapter2);
+  const subscription2 = forward(adapter2, adapter1);
 
   return () => {
-    removeListener1();
-    removeListener2();
+    subscription1.unsubscribe();
+    subscription2.unsubscribe();
   };
 }
 
 function forward(source: MessageAdapter, target: MessageAdapter) {
-  return source.addListener((message) => {
+  return source.messages$.subscribe((message) => {
     try {
       target.postMessage(message);
     } catch (e) {

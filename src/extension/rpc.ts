@@ -12,7 +12,7 @@ import { RPC_MESSAGE_TIMEOUT } from "./errorMessages";
 import { deserializeError, serializeError } from "./errorSerialization";
 import type { MessageAdapter } from "./messageAdapters";
 import type { AggregateResponse, MessageTarget } from "./messages";
-import { MessageType } from "./messages";
+import { isMessageType, MessageType } from "./messages";
 import type {
   MutationV3Details,
   QueryV3Details,
@@ -24,6 +24,35 @@ import type {
   MemoryInternalsV4,
 } from "./tab/v4/types";
 import type { CacheWrite } from "./tab/shared/types";
+import type { Subscription } from "rxjs";
+import {
+  catchError,
+  defer,
+  endWith,
+  filter,
+  finalize,
+  firstValueFrom,
+  map,
+  mergeMap,
+  Observable,
+  of,
+  take,
+  takeUntil,
+  takeWhile,
+  tap,
+  throwError,
+  timeout,
+} from "rxjs";
+import { getAbortError } from "./errors";
+import type { SerializedErrorLike } from "./errors";
+import {
+  filterMessageType,
+  sendWith,
+  throwOnAbort,
+  throwOnPostMessageError,
+  fromAbortSignal,
+  takeUntilAborted,
+} from "./operators";
 
 export type RPCRequest = {
   getClient(): ApolloClientInfo | null;
@@ -63,14 +92,14 @@ export interface RpcClient {
   ) => ReadableStream<ReturnType<RPCStream[TName]>>;
 }
 
-interface RPCErrorResponseMessage {
+export interface RPCErrorResponseMessage {
   type: MessageType.RPCResponse;
   target: MessageTarget | undefined;
   sourceId: string;
   error: { name?: string; message: string; stack?: string };
 }
 
-interface RPCSuccessResponseMessage<Result = unknown> {
+export interface RPCSuccessResponseMessage<Result = unknown> {
   type: MessageType.RPCResponse;
   target: MessageTarget | undefined;
   sourceId: string;
@@ -97,6 +126,7 @@ export interface RPCTerminateStreamMessage {
   type: MessageType.RPCTerminateStream;
   target?: MessageTarget;
   streamId: string;
+  error?: SerializedErrorLike;
 }
 
 export interface RPCStreamChunkMessage<Value = unknown> {
@@ -124,166 +154,69 @@ export function createRpcClient(adapter: MessageAdapter): RpcClient {
       return { ...this, signal };
     },
     aggregate(name, ...params) {
-      const { target, timeout, signal } = this;
-
-      if (target) {
+      if (this.target) {
         return Promise.reject(
           new Error("Cannot aggregate a request with client target")
         );
       }
 
-      if (signal?.aborted) {
-        return Promise.reject(getAbortError(signal));
-      }
+      const id = createId();
 
-      return new Promise<SafeAny>((resolve, reject) => {
-        const id = createId();
+      const response$ = adapter.messages$.pipe(
+        throwOnPostMessageError(id),
+        filterMessageType(MessageType.AggregateResponse),
+        filter((message) => message.target.id === id),
+        take(1),
+        map((message): SafeAny => {
+          const { results } = message as AggregateResponse<RPCResponseMessage>;
 
-        const timeoutId = setTimeout(() => {
-          cleanup();
-          reject(new Error(RPC_MESSAGE_TIMEOUT));
-        }, timeout);
+          return results.map(getResult);
+        })
+      );
 
-        function handleAbort() {
-          cleanup();
-          reject(getAbortError(signal!));
-        }
-
-        function cleanup() {
-          clearTimeout(timeoutId);
-          removeListener();
-          signal?.removeEventListener("abort", handleAbort);
-        }
-
-        const removeListener = adapter.addListener((rawMessage) => {
-          if (
-            rawMessage.type === MessageType.PostMessageError &&
-            rawMessage.sourceId === id
-          ) {
-            reject(deserializeError(rawMessage.error));
-            return cleanup();
-          }
-
-          if (
-            rawMessage.type !== MessageType.AggregateResponse ||
-            rawMessage.target.id !== id
-          ) {
-            return;
-          }
-
-          const message = rawMessage as AggregateResponse<RPCResponseMessage>;
-
-          const results: unknown[] = [];
-          for (const result of message.results) {
-            if ("error" in result) {
-              reject(deserializeError(result.error));
-              break;
-            } else {
-              results.push(result.result);
-            }
-          }
-
-          resolve(results);
-          cleanup();
-        });
-
-        signal?.addEventListener("abort", handleAbort, { once: true });
-
-        try {
-          adapter.postMessage({
+      return toPromise(
+        this,
+        response$.pipe(
+          sendWith(adapter, {
             type: MessageType.RPCRequest,
             target: { type: "aggregate", id },
             id,
             name,
             params,
-          });
-        } catch (error) {
-          cleanup();
-          reject(error);
-        }
-      });
+          })
+        )
+      );
     },
     request(name, ...params) {
-      const { target, signal } = this;
+      const id = createId();
 
-      if (signal?.aborted) {
-        return Promise.reject(getAbortError(signal));
-      }
+      const response$ = adapter.messages$.pipe(
+        throwOnPostMessageError(id),
+        filterMessageType(MessageType.RPCResponse),
+        filter((message) => message.sourceId === id),
+        take(1),
+        map(getResult)
+      );
 
-      return new Promise<SafeAny>((resolve, reject) => {
-        const id = createId();
-
-        const timeout = setTimeout(() => {
-          cleanup();
-          reject(new Error(RPC_MESSAGE_TIMEOUT));
-        }, this.timeout);
-
-        function handleAbort() {
-          cleanup();
-          reject(getAbortError(signal!));
-        }
-
-        function cleanup() {
-          clearTimeout(timeout);
-          removeListener();
-          signal?.removeEventListener("abort", handleAbort);
-        }
-
-        const removeListener = adapter.addListener((message) => {
-          if (
-            message.type === MessageType.PostMessageError &&
-            message.sourceId === id
-          ) {
-            reject(deserializeError(message.error));
-            return cleanup();
-          }
-
-          if (
-            message.type !== MessageType.RPCResponse ||
-            message.sourceId !== id
-          ) {
-            return;
-          }
-
-          if ("error" in message) {
-            reject(deserializeError(message.error));
-          } else {
-            resolve(message.result);
-          }
-
-          cleanup();
-        });
-
-        signal?.addEventListener("abort", handleAbort, { once: true });
-
-        try {
-          adapter.postMessage({
+      return toPromise(
+        this,
+        response$.pipe(
+          sendWith(adapter, {
             type: MessageType.RPCRequest,
-            target,
+            target: this.target,
             id,
             name,
             params,
-          });
-        } catch (error) {
-          cleanup();
-          reject(error);
-        }
-      });
+          })
+        )
+      );
     },
     stream(name, ...params) {
       const streamId = createId();
       const { signal, target } = this;
-      let removeListener!: () => void;
-      let streamController!: ReadableStreamDefaultController;
+      let subscription: Subscription | undefined;
 
-      function handleAbort() {
-        cleanup();
-        streamController.close();
-      }
-
-      function cleanup() {
-        removeListener();
-        signal?.removeEventListener("abort", handleAbort);
+      function terminate() {
         adapter.postMessage({
           type: MessageType.RPCTerminateStream,
           target,
@@ -291,57 +224,52 @@ export function createRpcClient(adapter: MessageAdapter): RpcClient {
         });
       }
 
+      const values$ = adapter.messages$.pipe(
+        throwOnPostMessageError(streamId),
+        filterMessageType(
+          MessageType.RPCStreamChunk,
+          MessageType.RPCTerminateStream
+        ),
+        filter((message) => message.streamId === streamId),
+        tap((message) => {
+          if (
+            message.type === MessageType.RPCTerminateStream &&
+            message.error
+          ) {
+            throw deserializeError(message.error);
+          }
+        }),
+        takeWhile((message) => message.type === MessageType.RPCStreamChunk),
+        map((message) => message.value as SafeAny)
+      );
+
       return new ReadableStream({
         start: (controller) => {
-          streamController = controller;
-
           if (signal?.aborted) {
             return controller.close();
           }
 
-          removeListener = adapter.addListener((message) => {
-            if (
-              message.type === MessageType.PostMessageError &&
-              message.sourceId === streamId
-            ) {
-              removeListener();
-              signal?.removeEventListener("abort", handleAbort);
-              return controller.error(deserializeError(message.error));
-            }
-
-            if (
-              message.type === MessageType.RPCTerminateStream &&
-              message.streamId === streamId
-            ) {
-              removeListener();
-              signal?.removeEventListener("abort", handleAbort);
-              return controller.close();
-            }
-
-            if (
-              message.type === MessageType.RPCStreamChunk &&
-              message.streamId === streamId
-            ) {
-              controller.enqueue(message.value as any);
-            }
-          });
-
-          try {
-            adapter.postMessage({
-              type: MessageType.RPCStartStream,
-              target,
-              id: streamId,
-              name,
-              params,
+          subscription = values$
+            .pipe(
+              sendWith(adapter, {
+                type: MessageType.RPCStartStream,
+                target,
+                id: streamId,
+                name,
+                params,
+              }),
+              takeUntil(fromAbortSignal(signal).pipe(tap(terminate)))
+            )
+            .subscribe({
+              next: (value) => controller.enqueue(value),
+              error: (error) => controller.error(error),
+              complete: () => controller.close(),
             });
-          } catch (error) {
-            removeListener();
-            return controller.error(error);
-          }
-
-          signal?.addEventListener("abort", handleAbort, { once: true });
         },
-        cancel: cleanup,
+        cancel: () => {
+          subscription?.unsubscribe();
+          terminate();
+        },
       });
     },
   };
@@ -365,47 +293,45 @@ export function createRpcHandler(adapter: MessageAdapter) {
 
     listeners.add(name);
 
-    const unsubscribe = adapter.on(MessageType.RPCRequest, async (message) => {
-      if (message.name !== name) {
-        return;
-      }
+    const subscription = adapter.messages$
+      .pipe(
+        filterMessageType(MessageType.RPCRequest),
+        filter((message) => message.name === name),
+        mergeMap((message) =>
+          defer(async () =>
+            handler(...(message.params as Parameters<RPCRequest[TName]>))
+          ).pipe(
+            map((result) => ({ result })),
+            catchError((error) => of({ error: serializeError(error) })),
+            map(
+              (response): RPCResponseMessage => ({
+                type: MessageType.RPCResponse,
+                target: message.target,
+                sourceId: message.id,
+                ...response,
+              })
+            )
+          )
+        ),
+        takeUntilAborted(options.signal),
+        finalize(() => listeners.delete(name))
+      )
+      .subscribe((response) => {
+        try {
+          adapter.postMessage(response);
+        } catch (e) {
+          if (options.signal?.aborted) return;
 
-      const { id, params } = message;
+          adapter.postMessage({
+            type: MessageType.RPCResponse,
+            target: response.target,
+            sourceId: response.sourceId,
+            error: serializeError(e),
+          });
+        }
+      });
 
-      try {
-        const result = await Promise.resolve(
-          handler(...(params as Parameters<RPCRequest[TName]>))
-        );
-        if (options.signal?.aborted) return;
-
-        adapter.postMessage({
-          type: MessageType.RPCResponse,
-          target: message.target,
-          sourceId: id,
-          result,
-        });
-      } catch (e) {
-        if (options.signal?.aborted) return;
-
-        adapter.postMessage({
-          type: MessageType.RPCResponse,
-          target: message.target,
-          sourceId: id,
-          error: serializeError(e),
-        });
-      }
-    });
-
-    const cleanup = () => {
-      listeners.delete(name);
-      unsubscribe();
-      unsubscribeDisconnect();
-    };
-
-    options.signal?.addEventListener("abort", cleanup, { once: true });
-    const unsubscribeDisconnect = adapter.onDisconnect(cleanup);
-
-    return cleanup;
+    return () => subscription.unsubscribe();
   };
 }
 
@@ -464,87 +390,91 @@ export function createRpcStreamHandler(adapter: MessageAdapter) {
 
     listeners.add(name);
 
-    const cleanupFnsByStreamId = new Map<string, () => void>();
+    const subscription = adapter.messages$
+      .pipe(
+        filterMessageType(MessageType.RPCStartStream),
+        filter((message) => message.name === name),
+        mergeMap(({ id: streamId, params }) => {
+          // Stops the stream without sending a terminate message back
+          const stop$ = adapter.messages$.pipe(
+            filter(
+              (message) =>
+                isMessageType(message, MessageType.DevtoolsDisconnected) ||
+                (isMessageType(message, MessageType.RPCTerminateStream) &&
+                  message.streamId === streamId)
+            ),
+            // Also stop when the adapter disconnects
+            endWith(undefined),
+            take(1)
+          );
 
-    const cleanupAll = () => {
-      cleanupFnsByStreamId.forEach((cleanup) => cleanup());
-    };
+          return new Observable<ReturnType<RPCStream[TName]>>((subscriber) =>
+            handler(
+              {
+                push: (value) => subscriber.next(value),
+                close: () => subscriber.complete(),
+              },
+              ...(params as Parameters<RPCStream[TName]>)
+            )
+          ).pipe(
+            map(
+              (value): RPCStreamChunkMessage => ({
+                type: MessageType.RPCStreamChunk,
+                streamId,
+                value,
+              })
+            ),
+            endWith<RPCStreamChunkMessage | RPCTerminateStreamMessage>({
+              type: MessageType.RPCTerminateStream,
+              streamId,
+            }),
+            catchError((error) =>
+              of<RPCTerminateStreamMessage>({
+                type: MessageType.RPCTerminateStream,
+                streamId,
+                error: serializeError(error),
+              })
+            ),
+            takeUntil(stop$)
+          );
+        }),
+        takeUntilAborted(options.signal),
+        finalize(() => listeners.delete(name))
+      )
+      .subscribe(postMessage);
 
-    const unsubscribeDevtoolsDisconnected = adapter.on(
-      MessageType.DevtoolsDisconnected,
-      cleanupAll
-    );
-
-    const unsubscribeTerminate = adapter.on(
-      MessageType.RPCTerminateStream,
-      ({ streamId }) => {
-        cleanupFnsByStreamId.get(streamId)?.();
-      }
-    );
-
-    const unsubscribeStream = adapter.on(
-      MessageType.RPCStartStream,
-      (message) => {
-        if (message.name !== name) return;
-
-        const { id: streamId, params } = message;
-        let closed = false;
-
-        function push(value: ReturnType<RPCStream[TName]>) {
-          if (closed) {
-            return;
-          }
-
-          postMessage({ type: MessageType.RPCStreamChunk, streamId, value });
-        }
-
-        function close() {
-          if (closed) {
-            return;
-          }
-
-          cleanupFnsByStreamId.get(streamId)?.();
-          postMessage({
-            type: MessageType.RPCTerminateStream,
-            streamId,
-          });
-        }
-
-        let cleanup: (() => void) | void = undefined;
-        cleanupFnsByStreamId.set(streamId, () => {
-          closed = true;
-          cleanup?.();
-          cleanupFnsByStreamId.delete(streamId);
-        });
-
-        cleanup = handler(
-          { push, close },
-          ...(params as Parameters<RPCStream[TName]>)
-        );
-
-        if (closed) cleanup?.();
-      }
-    );
-
-    const cleanup = () => {
-      cleanupAll();
-      listeners.delete(name);
-      unsubscribeStream();
-      unsubscribeTerminate();
-      unsubscribeDevtoolsDisconnected();
-      unsubscribeDisconnect();
-    };
-    options.signal?.addEventListener("abort", cleanup, { once: true });
-    const unsubscribeDisconnect = adapter.onDisconnect(cleanup);
-
-    return cleanup;
+    return () => subscription.unsubscribe();
   };
 }
 
-function getAbortError(signal: AbortSignal) {
-  const { reason } = signal;
+function toPromise<T>(
+  { signal, timeout: timeoutMs }: RpcClient,
+  source: Observable<T>
+): Promise<T> {
+  if (signal?.aborted) {
+    return Promise.reject(getAbortError(signal));
+  }
 
-  return reason instanceof DOMException
-    ? reason
-    : new DOMException(reason, "AbortError");
+  return firstValueFrom(
+    source.pipe(
+      timeout({
+        first: timeoutMs,
+        with: () => throwError(() => new Error(RPC_MESSAGE_TIMEOUT)),
+      }),
+      rejectOnAbort(signal)
+    )
+  );
+}
+
+function getResult(response: RPCResponseMessage): SafeAny {
+  if ("error" in response) {
+    throw deserializeError(response.error);
+  }
+
+  return response.result;
+}
+
+function rejectOnAbort<T>(signal: AbortSignal | undefined) {
+  return (source: Observable<T>) =>
+    signal ? source.pipe(takeUntil(throwOnAbort(signal))) : source;
 }

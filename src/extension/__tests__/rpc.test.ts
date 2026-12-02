@@ -1,3 +1,4 @@
+import { config } from "rxjs";
 import type { TestSource } from "@/testUtils/createTestSource";
 import { createTestSource } from "@/testUtils/createTestSource";
 import type { ApolloClientInfo } from "../../types";
@@ -142,6 +143,52 @@ test("rejects when async handler rejects", async () => {
   await expect(client.request("getClient")).rejects.toEqual(
     new Error("Could not get client")
   );
+});
+
+test("rejects with the error thrown when posting a successful RPC response", async () => {
+  const handlerSource = createTestSource();
+  const clientSource = createTestSource();
+  createBridge(clientSource, handlerSource);
+
+  const client = createRpcClient(new MessageAdapter(clientSource));
+  const handle = createRpcHandler(new MessageAdapter(handlerSource));
+  const error = new TypeError("Could not serialize RPC response");
+
+  handle("getClient", defaultGetClient);
+  handlerSource.postMessage.mockImplementationOnce(() => {
+    throw error;
+  });
+
+  const previousOnUnhandledError = config.onUnhandledError;
+  const onUnhandledError = jest.fn();
+  config.onUnhandledError = onUnhandledError;
+
+  try {
+    await expect(client.withTimeout(100).request("getClient")).rejects.toEqual(
+      error
+    );
+    expect(onUnhandledError).not.toHaveBeenCalled();
+  } finally {
+    config.onUnhandledError = previousOnUnhandledError;
+  }
+});
+
+test("does not register a handler when its signal is already aborted", () => {
+  const source = createTestSource();
+  const handle = createRpcHandler(new MessageAdapter(source));
+  const handler = jest.fn(defaultGetClient);
+
+  handle("getClient", handler, { signal: AbortSignal.abort() });
+
+  source.simulateDevtoolsMessage({
+    type: MessageType.RPCRequest,
+    id: createId(),
+    name: "getClient",
+    params: [],
+  });
+
+  expect(handler).not.toHaveBeenCalled();
+  expect(() => handle("getClient", defaultGetClient)).not.toThrow();
 });
 
 test("does not respond when signal aborts before async handler resolves", async () => {
@@ -930,6 +977,7 @@ test("rejects and cleans up when posting the request throws", async () => {
   const source = createTestSource();
   const client = createRpcClient(new MessageAdapter(source));
   const { signal } = new AbortController();
+  const addEventListener = jest.spyOn(signal, "addEventListener");
   const removeEventListener = jest.spyOn(signal, "removeEventListener");
   source.postMessage.mockImplementation(() => {
     throw new Error("Could not send");
@@ -939,9 +987,8 @@ test("rejects and cleans up when posting the request throws", async () => {
     new Error("Could not send")
   );
   expect(source.mocks.removeListener).toHaveBeenCalled();
-  expect(removeEventListener).toHaveBeenCalledWith(
-    "abort",
-    expect.any(Function)
+  expect(removeEventListener).toHaveBeenCalledTimes(
+    addEventListener.mock.calls.length
   );
 });
 
@@ -949,6 +996,7 @@ test("rejects and cleans up when posting the aggregate request throws", async ()
   const source = createTestSource();
   const client = createRpcClient(new MessageAdapter(source));
   const { signal } = new AbortController();
+  const addEventListener = jest.spyOn(signal, "addEventListener");
   const removeEventListener = jest.spyOn(signal, "removeEventListener");
   source.postMessage.mockImplementation(() => {
     throw new Error("Could not send");
@@ -958,9 +1006,8 @@ test("rejects and cleans up when posting the aggregate request throws", async ()
     client.withSignal(signal).aggregate("getClient")
   ).rejects.toThrow(new Error("Could not send"));
   expect(source.mocks.removeListener).toHaveBeenCalled();
-  expect(removeEventListener).toHaveBeenCalledWith(
-    "abort",
-    expect.any(Function)
+  expect(removeEventListener).toHaveBeenCalledTimes(
+    addEventListener.mock.calls.length
   );
 });
 
@@ -1062,9 +1109,8 @@ test("removes abort listener when stream is terminated", async () => {
     value: undefined,
     done: true,
   });
-  expect(removeEventListener).toHaveBeenCalledWith(
-    "abort",
-    addEventListener.mock.calls[0][1]
+  expect(removeEventListener).toHaveBeenCalledTimes(
+    addEventListener.mock.calls.length
   );
 });
 
@@ -1082,9 +1128,8 @@ test("removes abort listener when stream is cancelled", async () => {
 
   await reader.cancel();
 
-  expect(removeEventListener).toHaveBeenCalledWith(
-    "abort",
-    addEventListener.mock.calls[0][1]
+  expect(removeEventListener).toHaveBeenCalledTimes(
+    addEventListener.mock.calls.length
   );
 });
 
@@ -1262,6 +1307,36 @@ test("can start a new stream after a previous stream terminates", async () => {
   expect(handler).toHaveBeenCalledTimes(2);
 
   await expect(reader.read()).resolves.toEqual({
+    value: { id: "2", value: true },
+    done: false,
+  });
+});
+
+test("errors the stream and keeps handling new streams when the handler throws", async () => {
+  const handlerSource = createTestSource();
+  const clientSource = createTestSource();
+  createBridge(clientSource, handlerSource);
+
+  const client = createRpcClient(new MessageAdapter(clientSource));
+  const handleRpcStream = createRpcStreamHandler(
+    new MessageAdapter(handlerSource)
+  );
+
+  handleRpcStream("testStream", ({ push }, id) => {
+    if (id === "1") {
+      throw new Error("Oops");
+    }
+
+    push({ id, value: true });
+  });
+
+  const reader1 = client.stream("testStream", "1").getReader();
+
+  await expect(reader1.read()).rejects.toThrow(new Error("Oops"));
+
+  const reader2 = client.stream("testStream", "2").getReader();
+
+  await expect(reader2.read()).resolves.toEqual({
     value: { id: "2", value: true },
     done: false,
   });
