@@ -143,6 +143,15 @@ export function createPortMessageAdapter(
       }
 
       port.onDisconnect.addListener(handleDisconnect);
+
+      // Chrome closes extension ports when the page enters the back/forward
+      // cache but doesn't fire onDisconnect when the page is restored
+      window.addEventListener("pageshow", (event) => {
+        if (event.persisted && !this.closed) {
+          port.onDisconnect.removeListener(handleDisconnect);
+          handleDisconnect();
+        }
+      });
     },
     disconnect() {
       port.disconnect();
