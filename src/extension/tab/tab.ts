@@ -5,12 +5,24 @@ import {
   createMessagePortMessageAdapter,
   createPortMessageAdapter,
 } from "../messageAdapters";
-import { connectTab } from "./controlChannel";
+import {
+  connectClientMessagePort,
+  connectTabMessagePort,
+} from "./controlChannel";
 
-const portAdapter = createPortMessageAdapter(() =>
-  browser.runtime.connect({ name: "tab" })
-);
+connectTabMessagePort(window).then((port) => {
+  createMessageBridge(
+    createPortMessageAdapter(() => browser.runtime.connect({ name: "tab" })),
+    createMessagePortMessageAdapter(port)
+  );
 
-connectTab(window, (port) => {
-  createMessageBridge(portAdapter, createMessagePortMessageAdapter(port));
+  connectClientMessagePort(port).subscribe(([clientPort, clientId]) => {
+    const portAdapter = createPortMessageAdapter(() =>
+      browser.runtime.connect({ name: `client:${clientId}` })
+    );
+    const messagePortAdapter = createMessagePortMessageAdapter(clientPort);
+
+    messagePortAdapter.onDisconnect(() => portAdapter.disconnect());
+    createMessageBridge(portAdapter, messagePortAdapter);
+  });
 });
