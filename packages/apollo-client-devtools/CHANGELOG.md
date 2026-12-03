@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.27.1
+
+### Patch Changes
+
+- [#1926](https://github.com/apollographql/apollo-client-devtools/pull/1926) [`07724c6`](https://github.com/apollographql/apollo-client-devtools/commit/07724c6ca357b668678ab9e61bf6def5b2e22164) Thanks [@github-actions](https://github.com/apps/github-actions)! - add error codes for new Apollo Client version
+
 ## 4.27.0
 
 ### Minor Changes
