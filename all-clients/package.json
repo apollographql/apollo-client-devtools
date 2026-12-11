@@ -235,8 +235,10 @@
     "@apollo-client/4.3.7": "npm:@apollo/client@4.3.7",
     "@apollo-client/4.3.8": "npm:@apollo/client@4.3.8",
     "@apollo-client/4.3.9": "npm:@apollo/client@4.3.9",
+    "@apollo-client/4.3.10": "npm:@apollo/client@4.3.10",
     "@apollo-client/4.4.0-alpha.0": "npm:@apollo/client@4.4.0-alpha.0",
-    "@apollo-client/4.4.0-alpha.1": "npm:@apollo/client@4.4.0-alpha.1"
+    "@apollo-client/4.4.0-alpha.1": "npm:@apollo/client@4.4.0-alpha.1",
+    "@apollo-client/4.4.0-alpha.2": "npm:@apollo/client@4.4.0-alpha.2"
   },
   "devDependencies": {
     "semver": "7.6.0"
